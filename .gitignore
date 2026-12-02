@@ -1,0 +1,24 @@
+# Byte-compiled / caches
+__pycache__/
+*.py[cod]
+*$py.class
+.pytest_cache/
+
+# Virtual environments
+.venv/
+venv/
+env/
+
+# Local secrets & runtime data (never commit API keys or logs)
+.env
+*.env
+settings.json
+audit.jsonl
+*.log
+data/
+.local_data/
+
+# Build / installer artifacts
+build/
+dist/
+*.spec

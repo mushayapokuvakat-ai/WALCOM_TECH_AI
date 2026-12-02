@@ -1,0 +1,9 @@
+# WALCOM — runtime dependencies (all licences permit commercial use)
+google-genai>=2.8,<3        # Apache-2.0  — Gemini Live voice + tool calling
+PySide6>=6.6,<7             # LGPL-3.0    — desktop UI
+sounddevice>=0.4,<1         # MIT         — microphone / speaker streams
+numpy>=1.24,<3              # BSD         — audio buffers
+psutil>=5.9,<8              # BSD         — processes, battery, CPU
+pywin32>=306; sys_platform == "win32"     # PSF   — windows, DPAPI, COM
+comtypes>=1.2; sys_platform == "win32"    # MIT   — COM for audio endpoints
+pycaw>=20230407; sys_platform == "win32"  # MIT   — per-device volume

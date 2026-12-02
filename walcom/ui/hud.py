@@ -1,0 +1,557 @@
+"""WALCOM Desktop Command HUD (PySide6).
+
+Bridges background threads (Gemini Live engine + global hotkey) onto the Qt
+main thread strictly via Signal emissions so UI updates are 100% thread-safe.
+"""
+from __future__ import annotations
+
+import html
+
+from PySide6.QtCore import QObject, QPoint, QRectF, Qt, QTimer, Signal
+from PySide6.QtGui import QColor, QGuiApplication, QPainter, QPaintEvent, QPen
+from PySide6.QtWidgets import (
+    QFrame,
+    QHBoxLayout,
+    QLabel,
+    QLineEdit,
+    QMainWindow,
+    QPushButton,
+    QScrollArea,
+    QSizePolicy,
+    QVBoxLayout,
+    QWidget,
+)
+
+from ..engine.live_session import EngineCallbacks, LiveEngine
+from ..hotkey import GlobalHotkey
+from ..safety import ConfirmRequest
+from ..settings import Settings
+from ..tools.base import Risk
+from .settings_dialog import SettingsDialog
+
+STYLESHEET = """
+QMainWindow, QDialog {
+    background-color: #0b1120;
+    color: #e2e8f0;
+    font-family: "Segoe UI", sans-serif;
+    font-size: 13px;
+}
+QLabel {
+    color: #e2e8f0;
+}
+QScrollArea {
+    background: transparent;
+    border: none;
+}
+#feedContainer {
+    background: transparent;
+}
+#headerBar {
+    background-color: #111827;
+    border-bottom: 1px solid #1e293b;
+}
+#bottomBar {
+    background-color: #111827;
+    border-top: 1px solid #1e293b;
+}
+QLineEdit, QComboBox {
+    background-color: #1e293b;
+    color: #f8fafc;
+    border: 1px solid #334155;
+    border-radius: 8px;
+    padding: 7px 10px;
+    selection-background-color: #2563eb;
+}
+QLineEdit:focus, QComboBox:focus {
+    border-color: #38bdf8;
+}
+QPushButton {
+    background-color: #1e293b;
+    color: #f1f5f9;
+    border: 1px solid #334155;
+    border-radius: 8px;
+    padding: 7px 12px;
+    font-weight: 600;
+}
+QPushButton:hover {
+    background-color: #334155;
+}
+QPushButton:pressed {
+    background-color: #0f172a;
+}
+#micActiveBtn {
+    background-color: #059669;
+    border-color: #10b981;
+    color: #ffffff;
+}
+#micActiveBtn:hover {
+    background-color: #10b981;
+}
+#micMutedBtn {
+    background-color: #334155;
+    border-color: #475569;
+    color: #cbd5e1;
+}
+#sendBtn {
+    background-color: #2563eb;
+    border-color: #3b82f6;
+    color: #ffffff;
+}
+#sendBtn:hover {
+    background-color: #3b82f6;
+}
+#confirmBanner {
+    background-color: #1e1b4b;
+    border: 1px solid #6366f1;
+    border-radius: 10px;
+}
+#confirmCriticalBanner {
+    background-color: #450a0a;
+    border: 1px solid #ef4444;
+    border-radius: 10px;
+}
+#approveBtn {
+    background-color: #16a34a;
+    border-color: #22c55e;
+    color: #ffffff;
+}
+#cancelBtn {
+    background-color: #dc2626;
+    border-color: #ef4444;
+    color: #ffffff;
+}
+QCheckBox {
+    color: #cbd5e1;
+    spacing: 8px;
+}
+"""
+
+STATE_COLORS = {
+    "listening": QColor("#10b981"),     # emerald
+    "speaking": QColor("#38bdf8"),      # sky blue
+    "thinking": QColor("#f59e0b"),      # amber
+    "connecting": QColor("#818cf8"),    # indigo
+    "muted": QColor("#64748b"),         # slate
+    "disconnected": QColor("#475569"),  # dark slate
+    "error": QColor("#ef4444"),         # red
+}
+
+
+class _Bridge(QObject):
+    status = Signal(str, str)
+    transcript = Signal(str, str, bool)
+    tool_event = Signal(str, dict, dict)
+    confirm = Signal(object)
+    levels = Signal(float, float)
+    hotkey_edge = Signal(bool)
+
+
+class PulseOrb(QWidget):
+    """Animated status & live audio-level orb."""
+
+    def __init__(self, parent=None) -> None:
+        super().__init__(parent)
+        self.setFixedSize(36, 36)
+        self._state = "disconnected"
+        self._level = 0.0
+        self._phase = 0.0
+        self._timer = QTimer(self)
+        self._timer.timeout.connect(self._tick)
+        self._timer.start(40)
+
+    def set_state(self, state: str) -> None:
+        self._state = state
+        self.update()
+
+    def set_levels(self, mic: float, spk: float) -> None:
+        target = max(mic, spk) * 4.5
+        self._level = self._level * 0.55 + min(1.0, target) * 0.45
+        self.update()
+
+    def _tick(self) -> None:
+        if self._state in ("connecting", "thinking", "listening", "speaking"):
+            self._phase = (self._phase + 0.14) % 6.283
+            self.update()
+
+    def paintEvent(self, _ev: QPaintEvent) -> None:
+        import math
+
+        p = QPainter(self)
+        p.setRenderHint(QPainter.RenderHint.Antialiasing)
+        base = STATE_COLORS.get(self._state, STATE_COLORS["disconnected"])
+        cx, cy = self.width() / 2.0, self.height() / 2.0
+
+        pulse = 0.15 * (0.5 + 0.5 * math.sin(self._phase)) if self._state != "disconnected" else 0.0
+        halo_r = min(17.0, 10.0 + (self._level * 7.0) + (pulse * 6.0))
+
+        halo = QColor(base)
+        halo.setAlpha(75)
+        p.setPen(Qt.PenStyle.NoPen)
+        p.setBrush(halo)
+        p.drawEllipse(QRectF(cx - halo_r, cy - halo_r, halo_r * 2, halo_r * 2))
+
+        ring = QColor(base)
+        ring.setAlpha(180)
+        p.setPen(QPen(ring, 1.6))
+        p.setBrush(Qt.BrushStyle.NoBrush)
+        p.drawEllipse(QRectF(cx - 11, cy - 11, 22, 22))
+
+        p.setPen(Qt.PenStyle.NoPen)
+        p.setBrush(base)
+        core_r = 6.5 + self._level * 2.5
+        p.drawEllipse(QRectF(cx - core_r, cy - core_r, core_r * 2, core_r * 2))
+
+
+class WalcomHUD(QMainWindow):
+    def __init__(self, settings: Settings) -> None:
+        super().__init__()
+        self.settings = settings
+        self._state = "disconnected"
+        self._active_confirm: ConfirmRequest | None = None
+        self._live_bubbles: dict[str, QLabel] = {}
+
+        self._bridge = _Bridge()
+        self._bridge.status.connect(self._on_status)
+        self._bridge.transcript.connect(self._on_transcript)
+        self._bridge.tool_event.connect(self._on_tool_event)
+        self._bridge.confirm.connect(self._on_confirm)
+        self._bridge.levels.connect(self._on_levels)
+        self._bridge.hotkey_edge.connect(self._on_hotkey_edge)
+
+        self.engine = LiveEngine(
+            settings,
+            EngineCallbacks(
+                on_status=lambda s, d="": self._bridge.status.emit(s, d),
+                on_transcript=lambda r, t, f: self._bridge.transcript.emit(r, t, f),
+                on_tool_event=lambda n, a, res: self._bridge.tool_event.emit(n, a, res),
+                on_confirm=lambda req: self._bridge.confirm.emit(req),
+                on_levels=lambda m, s: self._bridge.levels.emit(m, s),
+            ),
+        )
+        self.hotkey = GlobalHotkey(
+            on_press=lambda: self._bridge.hotkey_edge.emit(True),
+            on_release=lambda: self._bridge.hotkey_edge.emit(False),
+        )
+
+        self._build_ui()
+        self._apply_window_flags(initial=True)
+        self._position_bottom_right()
+        self.hotkey.start()
+
+        # Auto-connect on launch if key exists; otherwise open Settings right away
+        QTimer.singleShot(200, self._startup_flow)
+
+    # ── UI construction ───────────────────────────────────────────────────
+    def _build_ui(self) -> None:
+        self.setStyleSheet(STYLESHEET)
+        self.setWindowTitle(f"{self.settings.assistant_name} — Voice PC Control")
+        self.resize(430, 560)
+        self.setMinimumSize(360, 420)
+
+        central = QWidget()
+        self.setCentralWidget(central)
+        root = QVBoxLayout(central)
+        root.setContentsMargins(0, 0, 0, 0)
+        root.setSpacing(0)
+
+        # 1. Header bar
+        header = QFrame()
+        header.setObjectName("headerBar")
+        hl = QHBoxLayout(header)
+        hl.setContentsMargins(14, 10, 14, 10)
+        hl.setSpacing(10)
+
+        self.orb = PulseOrb()
+        hl.addWidget(self.orb)
+
+        titles = QVBoxLayout()
+        titles.setSpacing(1)
+        self.title_lbl = QLabel(self.settings.assistant_name)
+        self.title_lbl.setStyleSheet("font-size: 15px; font-weight: 700; letter-spacing: 0.6px;")
+        self.status_lbl = QLabel("Ready")
+        self.status_lbl.setStyleSheet("font-size: 11px; color: #94a3b8;")
+        titles.addWidget(self.title_lbl)
+        titles.addWidget(self.status_lbl)
+        hl.addLayout(titles, 1)
+
+        self.power_btn = QPushButton("Stop")
+        self.power_btn.setFixedWidth(72)
+        self.power_btn.clicked.connect(self._toggle_power)
+        hl.addWidget(self.power_btn)
+
+        self.settings_btn = QPushButton("⚙")
+        self.settings_btn.setToolTip("Settings")
+        self.settings_btn.setFixedWidth(38)
+        self.settings_btn.clicked.connect(self.open_settings)
+        hl.addWidget(self.settings_btn)
+
+        root.addWidget(header)
+
+        # 2. Confirmation banner (hidden unless a sensitive/critical tool waits)
+        self.confirm_frame = QFrame()
+        self.confirm_frame.setObjectName("confirmBanner")
+        self.confirm_frame.setVisible(False)
+        cl = QVBoxLayout(self.confirm_frame)
+        cl.setContentsMargins(12, 10, 12, 10)
+        cl.setSpacing(8)
+        self.confirm_title = QLabel("")
+        self.confirm_title.setWordWrap(True)
+        self.confirm_title.setStyleSheet("font-weight: 700; font-size: 13px;")
+        self.confirm_hint = QLabel("")
+        self.confirm_hint.setWordWrap(True)
+        self.confirm_hint.setStyleSheet("font-size: 12px; color: #cbd5e1;")
+        btn_row = QHBoxLayout()
+        approve_btn = QPushButton("Confirm")
+        approve_btn.setObjectName("approveBtn")
+        approve_btn.clicked.connect(lambda: self._resolve_confirm(True))
+        cancel_btn = QPushButton("Cancel")
+        cancel_btn.setObjectName("cancelBtn")
+        cancel_btn.clicked.connect(lambda: self._resolve_confirm(False))
+        btn_row.addStretch(1)
+        btn_row.addWidget(cancel_btn)
+        btn_row.addWidget(approve_btn)
+        cl.addWidget(self.confirm_title)
+        cl.addWidget(self.confirm_hint)
+        cl.addLayout(btn_row)
+
+        banner_wrap = QWidget()
+        bwl = QVBoxLayout(banner_wrap)
+        bwl.setContentsMargins(12, 8, 12, 0)
+        bwl.addWidget(self.confirm_frame)
+        root.addWidget(banner_wrap)
+
+        # 3. Conversation & verified action feed
+        self.scroll = QScrollArea()
+        self.scroll.setWidgetResizable(True)
+        self.feed = QWidget()
+        self.feed.setObjectName("feedContainer")
+        self.feed_layout = QVBoxLayout(self.feed)
+        self.feed_layout.setContentsMargins(14, 12, 14, 12)
+        self.feed_layout.setSpacing(8)
+        self.feed_layout.addStretch(1)
+        self.scroll.setWidget(self.feed)
+        root.addWidget(self.scroll, 1)
+
+        self._add_info_card(
+            "Say anything to control your PC — e.g. "
+            '<i>"Open Notepad and type hello world"</i>, '
+            '<i>"Snap this window left"</i>, or <i>"Set volume to 35"</i>.<br>'
+            "Shortcut: <b>Ctrl+Space</b> from any app."
+        )
+
+        # 4. Bottom controls (Mic + text input)
+        bottom = QFrame()
+        bottom.setObjectName("bottomBar")
+        bl = QHBoxLayout(bottom)
+        bl.setContentsMargins(12, 10, 12, 10)
+        bl.setSpacing(8)
+
+        self.mic_btn = QPushButton("🎤 Mic")
+        self.mic_btn.setMinimumWidth(104)
+        self.mic_btn.pressed.connect(self._on_mic_btn_pressed)
+        self.mic_btn.released.connect(self._on_mic_btn_released)
+        bl.addWidget(self.mic_btn)
+
+        self.input_edit = QLineEdit()
+        self.input_edit.setPlaceholderText("Type a command or speak…")
+        self.input_edit.returnPressed.connect(self._send_typed)
+        bl.addWidget(self.input_edit, 1)
+
+        send_btn = QPushButton("Send")
+        send_btn.setObjectName("sendBtn")
+        send_btn.clicked.connect(self._send_typed)
+        bl.addWidget(send_btn)
+
+        root.addWidget(bottom)
+        self._refresh_mic_button()
+
+    def _apply_window_flags(self, initial: bool = False) -> None:
+        flags = Qt.WindowType.Window
+        if self.settings.always_on_top:
+            flags |= Qt.WindowType.WindowStaysOnTopHint
+        self.setWindowFlags(flags)
+        if not initial:
+            self.show()
+
+    def _position_bottom_right(self) -> None:
+        screen = QGuiApplication.primaryScreen()
+        if not screen:
+            return
+        avail = screen.availableGeometry()
+        x = avail.right() - self.width() - 20
+        y = avail.bottom() - self.height() - 20
+        self.move(QPoint(max(avail.left(), x), max(avail.top(), y)))
+
+    def _startup_flow(self) -> None:
+        if self.settings.api_key:
+            self.engine.start()
+        else:
+            self._on_status("error", "Add your Gemini API key in ⚙ Settings to begin.")
+            self.open_settings()
+
+    # ── slots & handlers ──────────────────────────────────────────────────
+    def _on_status(self, state: str, detail: str) -> None:
+        self._state = state
+        self.orb.set_state(state)
+        self.status_lbl.setText(detail or state.capitalize())
+        self.power_btn.setText("Stop" if self.engine.is_running else "Connect")
+        self._refresh_mic_button()
+
+    def _on_levels(self, mic: float, spk: float) -> None:
+        self.orb.set_levels(mic, spk)
+
+    def _refresh_mic_button(self) -> None:
+        if self.settings.mic_mode == "ptt":
+            active = self.engine.is_mic_open
+            self.mic_btn.setText("🎙 Talking…" if active else "🎙 Hold Talk")
+            self.mic_btn.setObjectName("micActiveBtn" if active else "micMutedBtn")
+        else:
+            active = self.engine.is_mic_open and self.engine.is_running
+            self.mic_btn.setText("🎤 Listening" if active else "🔇 Muted")
+            self.mic_btn.setObjectName("micActiveBtn" if active else "micMutedBtn")
+        self.mic_btn.style().unpolish(self.mic_btn)
+        self.mic_btn.style().polish(self.mic_btn)
+
+    def _on_mic_btn_pressed(self) -> None:
+        if not self.engine.is_running:
+            self.engine.start()
+        if self.settings.mic_mode == "ptt":
+            self.engine.set_ptt(True)
+        else:
+            self.engine.toggle_mute()
+        self._refresh_mic_button()
+
+    def _on_mic_btn_released(self) -> None:
+        if self.settings.mic_mode == "ptt":
+            self.engine.set_ptt(False)
+            self._refresh_mic_button()
+
+    def _on_hotkey_edge(self, pressed: bool) -> None:
+        if pressed and not self.engine.is_running and self.settings.api_key:
+            self.engine.start()
+        self.engine.set_ptt(pressed)
+        self._refresh_mic_button()
+
+    def _toggle_power(self) -> None:
+        if self.engine.is_running:
+            self.engine.stop()
+        else:
+            if not self.settings.api_key:
+                self.open_settings()
+                return
+            self.engine.start()
+        self.power_btn.setText("Stop" if self.engine.is_running else "Connect")
+
+    def _send_typed(self) -> None:
+        txt = self.input_edit.text().strip()
+        if not txt:
+            return
+        self.input_edit.clear()
+        self.engine.send_text(txt)
+
+    def open_settings(self) -> None:
+        was_running = self.engine.is_running
+        dlg = SettingsDialog(self.settings, self)
+        if dlg.exec():
+            self.title_lbl.setText(self.settings.assistant_name)
+            self.setWindowTitle(f"{self.settings.assistant_name} — Voice PC Control")
+            self._apply_window_flags(initial=False)
+            if was_running or self.settings.api_key:
+                self.engine.restart()
+
+    # ── feed rendering ────────────────────────────────────────────────────
+    def _insert_widget(self, w: QWidget) -> None:
+        # Insert right above the bottom stretch item
+        idx = max(0, self.feed_layout.count() - 1)
+        self.feed_layout.insertWidget(idx, w)
+        QTimer.singleShot(20, self._scroll_bottom)
+
+    def _scroll_bottom(self) -> None:
+        bar = self.scroll.verticalScrollBar()
+        bar.setValue(bar.maximum())
+
+    def _add_info_card(self, rich_html: str) -> None:
+        lbl = QLabel(rich_html)
+        lbl.setWordWrap(True)
+        lbl.setStyleSheet(
+            "background-color: #131c31; color: #94a3b8; border: 1px solid #1e293b; "
+            "border-radius: 10px; padding: 10px 12px; font-size: 12px;"
+        )
+        self._insert_widget(lbl)
+
+    def _on_transcript(self, role: str, text: str, finished: bool) -> None:
+        if not text:
+            return
+        bubble = self._live_bubbles.get(role)
+        who = "You" if role == "user" else self.settings.assistant_name
+        accent = "#38bdf8" if role == "assistant" else "#a7f3d0"
+        bg = "#162033" if role == "assistant" else "#1e293b"
+        body = (
+            f'<span style="font-size:11px; font-weight:700; color:{accent};">{html.escape(who)}</span><br>'
+            f"{html.escape(text)}"
+        )
+        if bubble is None:
+            bubble = QLabel(body)
+            bubble.setWordWrap(True)
+            bubble.setTextInteractionFlags(Qt.TextInteractionFlag.TextSelectableByMouse)
+            bubble.setSizePolicy(QSizePolicy.Policy.Expanding, QSizePolicy.Policy.Minimum)
+            bubble.setStyleSheet(
+                f"background-color: {bg}; border: 1px solid #26334d; "
+                "border-radius: 10px; padding: 8px 11px;"
+            )
+            self._live_bubbles[role] = bubble
+            self._insert_widget(bubble)
+        else:
+            bubble.setText(body)
+            self._scroll_bottom()
+
+        if finished:
+            self._live_bubbles.pop(role, None)
+
+    def _on_tool_event(self, name: str, _args: dict, result: dict) -> None:
+        status = str(result.get("status", "unverified")).lower()
+        msg = str(result.get("message", ""))
+        badge_map = {
+            "done": ("✓ VERIFIED", "#10b981", "#064e3b"),
+            "unverified": ("~ UNVERIFIED", "#f59e0b", "#451a03"),
+            "failed": ("✕ FAILED", "#ef4444", "#450a0a"),
+            "ask": ("? CLARIFY", "#60a5fa", "#172554"),
+        }
+        tag, fg, bg = badge_map.get(status, badge_map["unverified"])
+        card = QLabel(
+            f'<span style="color:{fg}; font-weight:700; font-size:11px;">{tag}</span> '
+            f'<span style="color:#94a3b8; font-size:11px;">· {html.escape(name)}</span><br>'
+            f'<span style="color:#e2e8f0; font-size:12px;">{html.escape(msg)}</span>'
+        )
+        card.setWordWrap(True)
+        card.setStyleSheet(
+            f"background-color: {bg}; border-left: 3px solid {fg}; "
+            "border-radius: 7px; padding: 7px 10px;"
+        )
+        self._insert_widget(card)
+
+    def _on_confirm(self, req: ConfirmRequest | None) -> None:
+        self._active_confirm = req
+        if req is None:
+            self.confirm_frame.setVisible(False)
+            return
+        self.confirm_frame.setObjectName(
+            "confirmCriticalBanner" if req.risk >= Risk.CRITICAL else "confirmBanner"
+        )
+        self.confirm_frame.style().unpolish(self.confirm_frame)
+        self.confirm_frame.style().polish(self.confirm_frame)
+        self.confirm_title.setText(f"⚠ {req.prompt}")
+        self.confirm_hint.setText(
+            f'Say "{req.spoken_phrase}" out loud, say "cancel", or click a button below:'
+        )
+        self.confirm_frame.setVisible(True)
+        self.raise_()
+
+    def _resolve_confirm(self, approved: bool) -> None:
+        if self._active_confirm is not None:
+            self._active_confirm.resolve(approved)
+
+    def closeEvent(self, ev) -> None:
+        self.hotkey.stop()
+        self.engine.stop()
+        super().closeEvent(ev)
