@@ -349,3 +349,89 @@ def type_unicode(text: str, delay: float = 0.004) -> int:
         if delay:
             time.sleep(delay)
     return sent
+
+
+# ═══════════════════════════════════════════════════════════════════ mouse ══
+INPUT_MOUSE = 0
+MOUSEEVENTF_LEFTDOWN = 0x0002
+MOUSEEVENTF_LEFTUP = 0x0004
+MOUSEEVENTF_RIGHTDOWN = 0x0008
+MOUSEEVENTF_RIGHTUP = 0x0010
+MOUSEEVENTF_MIDDLEDOWN = 0x0020
+MOUSEEVENTF_MIDDLEUP = 0x0040
+MOUSEEVENTF_WHEEL = 0x0800
+MOUSEEVENTF_HWHEEL = 0x01000
+WHEEL_DELTA = 120
+
+
+def screen_size() -> tuple[int, int]:
+    return int(user32.GetSystemMetrics(0)), int(user32.GetSystemMetrics(1))
+
+
+def cursor_pos() -> tuple[int, int]:
+    pt = wintypes.POINT()
+    user32.GetCursorPos(ctypes.byref(pt))
+    return int(pt.x), int(pt.y)
+
+
+def move_mouse(x: int, y: int) -> tuple[int, int]:
+    w, h = screen_size()
+    tx = max(0, min(int(x), max(0, w - 1)))
+    ty = max(0, min(int(y), max(0, h - 1)))
+    user32.SetCursorPos(tx, ty)
+    time.sleep(0.02)
+    return cursor_pos()
+
+
+def _mouse_event(flags: int, data: int = 0) -> None:
+    inp = INPUT(
+        type=INPUT_MOUSE,
+        u=_INPUTUNION(mi=MOUSEINPUT(0, 0, wintypes.DWORD(data & 0xFFFFFFFF), flags, 0, 0)),
+    )
+    _send([inp])
+
+
+def mouse_click(
+    button: str = "left",
+    x: int | None = None,
+    y: int | None = None,
+    double: bool = False,
+) -> tuple[int, int]:
+    if x is not None and y is not None:
+        move_mouse(x, y)
+    btn = button.lower().strip()
+    if btn == "right":
+        down, up = MOUSEEVENTF_RIGHTDOWN, MOUSEEVENTF_RIGHTUP
+    elif btn == "middle":
+        down, up = MOUSEEVENTF_MIDDLEDOWN, MOUSEEVENTF_MIDDLEUP
+    else:
+        down, up = MOUSEEVENTF_LEFTDOWN, MOUSEEVENTF_LEFTUP
+
+    clicks = 2 if double else 1
+    for i in range(clicks):
+        _mouse_event(down)
+        time.sleep(0.025)
+        _mouse_event(up)
+        if i + 1 < clicks:
+            time.sleep(0.05)
+    return cursor_pos()
+
+
+def mouse_drag(start_x: int, start_y: int, end_x: int, end_y: int, steps: int = 14) -> tuple[int, int]:
+    move_mouse(start_x, start_y)
+    time.sleep(0.05)
+    _mouse_event(MOUSEEVENTF_LEFTDOWN)
+    steps = max(2, int(steps))
+    for i in range(1, steps + 1):
+        ix = round(start_x + (end_x - start_x) * (i / steps))
+        iy = round(start_y + (end_y - start_y) * (i / steps))
+        user32.SetCursorPos(ix, iy)
+        time.sleep(0.012)
+    _mouse_event(MOUSEEVENTF_LEFTUP)
+    return cursor_pos()
+
+
+def mouse_scroll(notches: int, horizontal: bool = False) -> None:
+    delta = int(notches) * WHEEL_DELTA
+    _mouse_event(MOUSEEVENTF_HWHEEL if horizontal else MOUSEEVENTF_WHEEL, delta)
+

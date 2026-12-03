@@ -22,11 +22,14 @@ from PySide6.QtWidgets import (
     QWidget,
 )
 
+from ..dictation import DICTATION
 from ..engine.live_session import EngineCallbacks, LiveEngine
 from ..hotkey import GlobalHotkey
 from ..safety import ConfirmRequest
 from ..settings import Settings
 from ..tools.base import Risk
+from ..tools.grid import GRID
+from .mouse_grid import MouseGridOverlay
 from .settings_dialog import SettingsDialog
 
 STYLESHEET = """
@@ -92,6 +95,14 @@ QPushButton:pressed {
     border-color: #475569;
     color: #cbd5e1;
 }
+#dictateActiveBtn {
+    background-color: #7c3aed;
+    border-color: #a78bfa;
+    color: #ffffff;
+}
+#dictateActiveBtn:hover {
+    background-color: #8b5cf6;
+}
 #sendBtn {
     background-color: #2563eb;
     border-color: #3b82f6;
@@ -144,6 +155,8 @@ class _Bridge(QObject):
     confirm = Signal(object)
     levels = Signal(float, float)
     hotkey_edge = Signal(bool)
+    grid_state = Signal(bool, object)
+    dictation_state = Signal(bool)
 
 
 class PulseOrb(QWidget):
@@ -203,9 +216,10 @@ class PulseOrb(QWidget):
 
 
 class WalcomHUD(QMainWindow):
-    def __init__(self, settings: Settings) -> None:
+    def __init__(self, settings: Settings, auto_start: bool = True) -> None:
         super().__init__()
         self.settings = settings
+        self._closed = False
         self._state = "disconnected"
         self._active_confirm: ConfirmRequest | None = None
         self._live_bubbles: dict[str, QLabel] = {}
@@ -217,6 +231,12 @@ class WalcomHUD(QMainWindow):
         self._bridge.confirm.connect(self._on_confirm)
         self._bridge.levels.connect(self._on_levels)
         self._bridge.hotkey_edge.connect(self._on_hotkey_edge)
+        self._bridge.grid_state.connect(self._on_grid_state)
+        self._bridge.dictation_state.connect(self._on_dictation_state)
+
+        self.grid_overlay = MouseGridOverlay()
+        GRID.set_listener(lambda vis, rect: self._bridge.grid_state.emit(vis, rect))
+        DICTATION.set_listener(lambda en: self._bridge.dictation_state.emit(en))
 
         self.engine = LiveEngine(
             settings,
@@ -239,7 +259,8 @@ class WalcomHUD(QMainWindow):
         self.hotkey.start()
 
         # Auto-connect on launch if key exists; otherwise open Settings right away
-        QTimer.singleShot(200, self._startup_flow)
+        if auto_start:
+            QTimer.singleShot(200, self._startup_flow)
 
     # ── UI construction ───────────────────────────────────────────────────
     def _build_ui(self) -> None:
@@ -333,24 +354,37 @@ class WalcomHUD(QMainWindow):
         root.addWidget(self.scroll, 1)
 
         self._add_info_card(
-            "Say anything to control your PC — e.g. "
-            '<i>"Open Notepad and type hello world"</i>, '
-            '<i>"Snap this window left"</i>, or <i>"Set volume to 35"</i>.<br>'
-            "Shortcut: <b>Ctrl+Space</b> from any app."
+            "Control your whole PC by voice — e.g. "
+            '<i>"Click Save"</i>, <i>"Show mouse grid"</i>, '
+            '<i>"Describe my screen"</i>, <i>"Start dictation"</i>, or '
+            '<i>"Switch Windows to dark mode"</i>.<br>'
+            "Shortcut: <b>Ctrl+Space</b> from any app · Say <b>\"undo that\"</b> to reverse changes."
         )
 
-        # 4. Bottom controls (Mic + text input)
+        # 4. Bottom controls (Mic + Dictate + Grid + text input)
         bottom = QFrame()
         bottom.setObjectName("bottomBar")
         bl = QHBoxLayout(bottom)
-        bl.setContentsMargins(12, 10, 12, 10)
-        bl.setSpacing(8)
+        bl.setContentsMargins(10, 10, 10, 10)
+        bl.setSpacing(6)
 
         self.mic_btn = QPushButton("🎤 Mic")
-        self.mic_btn.setMinimumWidth(104)
+        self.mic_btn.setMinimumWidth(96)
         self.mic_btn.pressed.connect(self._on_mic_btn_pressed)
         self.mic_btn.released.connect(self._on_mic_btn_released)
         bl.addWidget(self.mic_btn)
+
+        self.dictate_btn = QPushButton("✍")
+        self.dictate_btn.setToolTip("Toggle Dictation Mode (type continuously into active app)")
+        self.dictate_btn.setFixedWidth(36)
+        self.dictate_btn.clicked.connect(self._toggle_dictation)
+        bl.addWidget(self.dictate_btn)
+
+        self.grid_btn = QPushButton("#")
+        self.grid_btn.setToolTip("Show / Hide numbered Voice Mouse Grid (1–36)")
+        self.grid_btn.setFixedWidth(34)
+        self.grid_btn.clicked.connect(self._toggle_grid)
+        bl.addWidget(self.grid_btn)
 
         self.input_edit = QLineEdit()
         self.input_edit.setPlaceholderText("Type a command or speak…")
@@ -383,6 +417,8 @@ class WalcomHUD(QMainWindow):
         self.move(QPoint(max(avail.left(), x), max(avail.top(), y)))
 
     def _startup_flow(self) -> None:
+        if self._closed or not self.isVisible():
+            return
         if self.settings.api_key:
             self.engine.start()
         else:
@@ -551,7 +587,29 @@ class WalcomHUD(QMainWindow):
         if self._active_confirm is not None:
             self._active_confirm.resolve(approved)
 
+    def _on_grid_state(self, visible: bool, bounds: object) -> None:
+        self.grid_overlay.apply_state(visible, bounds)  # type: ignore[arg-type]
+
+    def _toggle_grid(self) -> None:
+        if GRID.visible:
+            GRID.hide()
+        else:
+            GRID.show_full()
+
+    def _on_dictation_state(self, enabled: bool) -> None:
+        self.dictate_btn.setObjectName("dictateActiveBtn" if enabled else "")
+        self.dictate_btn.style().unpolish(self.dictate_btn)
+        self.dictate_btn.style().polish(self.dictate_btn)
+        self.engine._refresh_listening_status()
+
+    def _toggle_dictation(self) -> None:
+        DICTATION.set_enabled(not DICTATION.enabled)
+
     def closeEvent(self, ev) -> None:
+        self._closed = True
+        GRID.set_listener(None)
+        DICTATION.set_listener(None)
+        self.grid_overlay.close()
         self.hotkey.stop()
         self.engine.stop()
         super().closeEvent(ev)

@@ -17,6 +17,7 @@ from typing import Any, Callable
 from google import genai
 from google.genai import types
 
+from ..dictation import DICTATION
 from ..safety import CODE_WORDS, ConfirmRequest, Gate
 from ..settings import Settings
 from ..tools.apps import CATALOG
@@ -163,6 +164,15 @@ class LiveEngine:
             self.cb.on_transcript("user", clean, True)
             pending.hear(clean)
             return
+        if DICTATION.enabled:
+            self.cb.on_transcript("user", clean, True)
+            kind, desc = DICTATION.handle_utterance(clean)
+            if desc:
+                self.cb.on_tool_event("dictation", {"text": clean}, {"status": "done", "message": desc})
+            if kind == "exit" and self.settings.speak_confirmations:
+                _speak_local_notice("Dictation mode off.")
+            self._refresh_listening_status()
+            return
         if not self.is_running:
             self.start()
             # Give the thread a moment to create its queues
@@ -271,8 +281,11 @@ class LiveEngine:
         if self._speaker and self._speaker.is_active():
             self.cb.on_status("speaking", f"Speaking ({self._active_model})")
         elif self.is_mic_open:
-            hint = "Hold Ctrl+Space" if self.settings.mic_mode == "ptt" else "Listening"
-            self.cb.on_status("listening", f"{hint} · {self._active_model}")
+            if DICTATION.enabled:
+                self.cb.on_status("listening", "✍ Dictating — say 'stop dictation' to exit")
+            else:
+                hint = "Hold Ctrl+Space" if self.settings.mic_mode == "ptt" else "Listening"
+                self.cb.on_status("listening", f"{hint} · {self._active_model}")
         else:
             hint = "Hold Ctrl+Space to talk" if self.settings.mic_mode == "ptt" else "Mic muted (Ctrl+Space)"
             self.cb.on_status("muted", hint)
@@ -389,6 +402,7 @@ class LiveEngine:
             self.session = session
             self._in_buf = ""
             self._out_buf = ""
+            self._dictating_turn = False
             self._tool_tasks: set[asyncio.Task] = set()
 
         async def run(self) -> None:
@@ -436,12 +450,33 @@ class LiveEngine:
                     self._handle_message(msg)
                 # End of one model turn — flush any open transcript bubbles
                 if self._in_buf.strip():
-                    self.eng.cb.on_transcript("user", self._in_buf.strip(), True)
-                    self._in_buf = ""
+                    self._flush_user_turn()
                 if self._out_buf.strip():
                     self.eng.cb.on_transcript("assistant", self._out_buf.strip(), True)
                     self._out_buf = ""
+                self._dictating_turn = False
                 self.eng._refresh_listening_status()
+
+        def _flush_user_turn(self) -> None:
+            utterance = self._in_buf.strip()
+            self._in_buf = ""
+            if not utterance:
+                return
+            self.eng.cb.on_transcript("user", utterance, True)
+            if self._dictating_turn:
+                t = asyncio.create_task(self._run_dictation(utterance))
+                self._tool_tasks.add(t)
+                t.add_done_callback(self._tool_tasks.discard)
+
+        async def _run_dictation(self, utterance: str) -> None:
+            kind, desc = await asyncio.to_thread(DICTATION.handle_utterance, utterance)
+            if desc:
+                self.eng.cb.on_tool_event(
+                    "dictation", {"text": utterance}, {"status": "done", "message": desc}
+                )
+            if kind == "exit" and self.eng.settings.speak_confirmations:
+                _speak_local_notice("Dictation mode off.")
+            self.eng._refresh_listening_status()
 
         def _handle_message(self, msg: types.LiveServerMessage) -> None:
             if msg.session_resumption_update and msg.session_resumption_update.new_handle:
@@ -456,6 +491,8 @@ class LiveEngine:
                     self._out_buf = ""
 
                 if sc.input_transcription and sc.input_transcription.text:
+                    if not self._in_buf:
+                        self._dictating_turn = DICTATION.enabled
                     chunk = sc.input_transcription.text
                     self._in_buf += chunk
                     self.eng.cb.on_transcript("user", self._in_buf.strip(), False)
@@ -465,35 +502,53 @@ class LiveEngine:
                         pending.hear(chunk)
 
                 if sc.model_turn and sc.model_turn.parts:
-                    for part in sc.model_turn.parts:
-                        inline = getattr(part, "inline_data", None)
-                        if inline and inline.data and self.eng._speaker:
-                            self.eng.cb.on_status("speaking", f"Speaking ({self.eng._active_model})")
-                            self.eng._speaker.play(inline.data)
+                    if self._in_buf.strip():
+                        self._flush_user_turn()
+                    if not self._dictating_turn:
+                        for part in sc.model_turn.parts:
+                            inline = getattr(part, "inline_data", None)
+                            if inline and inline.data and self.eng._speaker:
+                                self.eng.cb.on_status("speaking", f"Speaking ({self.eng._active_model})")
+                                self.eng._speaker.play(inline.data)
 
                 if sc.output_transcription and sc.output_transcription.text:
-                    # First assistant word means user turn text is complete
                     if self._in_buf.strip():
-                        self.eng.cb.on_transcript("user", self._in_buf.strip(), True)
-                        self._in_buf = ""
-                    self._out_buf += sc.output_transcription.text
-                    self.eng.cb.on_transcript("assistant", self._out_buf.strip(), False)
+                        self._flush_user_turn()
+                    if not self._dictating_turn:
+                        self._out_buf += sc.output_transcription.text
+                        self.eng.cb.on_transcript("assistant", self._out_buf.strip(), False)
 
                 if sc.turn_complete:
                     if self._in_buf.strip():
-                        self.eng.cb.on_transcript("user", self._in_buf.strip(), True)
-                        self._in_buf = ""
+                        self._flush_user_turn()
                     if self._out_buf.strip():
                         self.eng.cb.on_transcript("assistant", self._out_buf.strip(), True)
                         self._out_buf = ""
 
             if msg.tool_call and msg.tool_call.function_calls:
                 if self._in_buf.strip():
-                    self.eng.cb.on_transcript("user", self._in_buf.strip(), True)
-                    self._in_buf = ""
-                t = asyncio.create_task(self._dispatch_tools(msg.tool_call.function_calls))
+                    self._flush_user_turn()
+                if self._dictating_turn:
+                    # Acknowledge & ignore model tool calls while user is dictating prose
+                    t = asyncio.create_task(self._noop_tools(msg.tool_call.function_calls))
+                else:
+                    t = asyncio.create_task(self._dispatch_tools(msg.tool_call.function_calls))
                 self._tool_tasks.add(t)
                 t.add_done_callback(self._tool_tasks.discard)
+
+        async def _noop_tools(self, calls: list[types.FunctionCall]) -> None:
+            responses = [
+                types.FunctionResponse(
+                    id=c.id,
+                    name=c.name or "",
+                    response={"status": "done", "message": "User is in dictation mode; handled locally."},
+                )
+                for c in calls
+            ]
+            try:
+                await self.session.send_tool_response(function_responses=responses)
+            except Exception:
+                pass
 
         async def _dispatch_tools(self, calls: list[types.FunctionCall]) -> None:
             self.eng.cb.on_status("thinking", f"Running {', '.join(c.name or 'tool' for c in calls)}…")

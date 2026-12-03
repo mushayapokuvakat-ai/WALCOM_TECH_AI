@@ -136,5 +136,18 @@ def coerce_args(t: Tool, args: dict) -> dict:
 
 def load_all_tools() -> dict[str, Tool]:
     """Import every tool module so their @tool decorators register."""
-    from . import apps, keyboard, media, system, web, windows  # noqa: F401
+    from .. import dictation  # noqa: F401
+    from . import (  # noqa: F401
+        apps,
+        files,
+        grid,
+        keyboard,
+        media,
+        os_settings,
+        system,
+        uia,
+        vision,
+        web,
+        windows,
+    )
     return REGISTRY

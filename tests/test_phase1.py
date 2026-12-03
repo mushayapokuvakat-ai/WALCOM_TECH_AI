@@ -139,7 +139,7 @@ def test_hud_renders_offscreen(isolated_data_dir: Path, monkeypatch: pytest.Monk
 
     app = QApplication.instance() or QApplication([])
     s = Settings(assistant_name="WALCOM")  # empty key -> no network connect
-    hud = WalcomHUD(s)
+    hud = WalcomHUD(s, auto_start=False)
     # Exercise transcript, verified badge, and confirmation banner
     hud._on_status("listening", "Listening · test")
     hud._on_transcript("user", "open notepad", False)

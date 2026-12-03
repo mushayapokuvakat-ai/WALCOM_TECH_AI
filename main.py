@@ -34,6 +34,11 @@ def main() -> int:
     _setup_logging()
     if sys.platform == "win32":
         try:
+            # Per-Monitor V2 DPI awareness so UIA bounds & mouse coordinates match physical pixels
+            ctypes.windll.user32.SetProcessDpiAwarenessContext(ctypes.c_ssize_t(-4))
+        except Exception:
+            pass
+        try:
             ctypes.windll.shell32.SetCurrentProcessExplicitAppUserModelID("WALCOM.Assistant.1")
         except Exception:
             pass
