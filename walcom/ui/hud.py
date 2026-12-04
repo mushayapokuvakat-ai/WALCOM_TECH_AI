@@ -23,7 +23,8 @@ from PySide6.QtWidgets import (
 )
 
 from ..dictation import DICTATION
-from ..engine.live_session import EngineCallbacks, LiveEngine
+from ..engine.hybrid_engine import HybridEngine
+from ..engine.live_session import EngineCallbacks
 from ..hotkey import GlobalHotkey
 from ..safety import ConfirmRequest
 from ..settings import Settings
@@ -238,7 +239,7 @@ class WalcomHUD(QMainWindow):
         GRID.set_listener(lambda vis, rect: self._bridge.grid_state.emit(vis, rect))
         DICTATION.set_listener(lambda en: self._bridge.dictation_state.emit(en))
 
-        self.engine = LiveEngine(
+        self.engine = HybridEngine(
             settings,
             EngineCallbacks(
                 on_status=lambda s, d="": self._bridge.status.emit(s, d),
@@ -419,10 +420,14 @@ class WalcomHUD(QMainWindow):
     def _startup_flow(self) -> None:
         if self._closed or not self.isVisible():
             return
-        if self.settings.api_key:
+        if self.settings.engine_mode in ("offline", "hybrid") and (
+            self.settings.engine_mode == "offline" or self.settings.api_key
+        ):
+            self.engine.start()
+        elif self.settings.api_key:
             self.engine.start()
         else:
-            self._on_status("error", "Add your Gemini API key in ⚙ Settings to begin.")
+            self._on_status("error", "Add your Gemini API key or switch Engine to Offline in ⚙ Settings.")
             self.open_settings()
 
     # ── slots & handlers ──────────────────────────────────────────────────
@@ -472,7 +477,7 @@ class WalcomHUD(QMainWindow):
         if self.engine.is_running:
             self.engine.stop()
         else:
-            if not self.settings.api_key:
+            if self.settings.engine_mode == "cloud" and not self.settings.api_key:
                 self.open_settings()
                 return
             self.engine.start()

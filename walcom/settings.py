@@ -16,6 +16,7 @@ FALLBACK_MODELS = [
     "gemini-live-2.5-flash-preview",
 ]
 VOICES = ["Puck", "Charon", "Kore", "Fenrir", "Aoede", "Leda", "Orus", "Zephyr"]
+WHISPER_MODELS = ["tiny", "base", "small"]
 
 
 @dataclass
@@ -24,10 +25,20 @@ class Settings:
     assistant_name: str = "WALCOM"
     voice: str = "Puck"
     model: str = DEFAULT_MODEL
-    # "always" = mic streams continuously (server detects speech)
-    # "toggle" = mic is off until you press the hotkey / mic button
+    # "hybrid" = Gemini Live cloud with automatic fallback to Offline engine
+    # "cloud"  = Gemini Live cloud only
+    # "offline"= 100% local (Whisper + Ollama/reflex + Piper/SAPI)
+    engine_mode: str = "hybrid"
+    ollama_url: str = "http://127.0.0.1:11434/v1"
+    ollama_model: str = "qwen2.5:3b"
+    whisper_model: str = "base"
+    wake_word_enabled: bool = False
+    wake_sleep_seconds: int = 120
+    # "always" = mic streams continuously (server/VAD detects speech)
+    # "ptt"    = hold Ctrl+Space or Talk button
+    # "toggle" = press Ctrl+Space to open/close mic
     mic_mode: str = "always"
-    barge_in: bool = False          # let the user interrupt while Vox speaks (headphones)
+    barge_in: bool = False          # let the user interrupt while WALCOM speaks (headphones)
     input_device: str = ""          # "" = system default
     output_device: str = ""
     always_on_top: bool = True

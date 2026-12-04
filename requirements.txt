@@ -7,3 +7,9 @@ psutil>=5.9,<8              # BSD         — processes, battery, CPU
 pywin32>=306; sys_platform == "win32"     # PSF   — windows, DPAPI, COM
 comtypes>=1.2; sys_platform == "win32"    # MIT   — COM for audio endpoints
 pycaw>=20230407; sys_platform == "win32"  # MIT   — per-device volume
+
+# Phase 3 — Offline speech & local wake word (all permissive commercial licences)
+faster-whisper>=1.0,<2      # MIT         — local CPU Whisper speech-to-text
+piper-tts>=1.2,<2           # MIT         — local neural text-to-speech
+openwakeword>=0.6,<1        # Apache-2.0  — local wake-word engine
+httpx>=0.27,<1              # BSD         — Ollama / OpenAI-compatible local LLM client

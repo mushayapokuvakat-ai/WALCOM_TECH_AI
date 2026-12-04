@@ -1,30 +1,23 @@
 # WALCOM — Voice Control for Your Whole PC
 
-**WALCOM** is a clean-room Windows desktop voice assistant built from scratch for hands-free control of your entire computer, honest action verification, and commercial readiness.
+**WALCOM** is a clean-room Windows desktop voice assistant built from scratch for hands-free control of your entire computer, hybrid Cloud + Offline operation, honest action verification, and commercial readiness.
 
-## Capabilities (Phase 1 + Phase 2)
-- **Real-time Voice & Hybrid Text Conversation** powered by Gemini Live (`google-genai`) with automatic model-ladder failover and session resumption.
-- **Global Push-to-Talk / Mute Shortcut (`Ctrl+Space`)** that works from inside any application.
-- **UI Automation ("Click by Name")**:
-  - `click_element`, `set_element_text`, and `inspect_window_elements` read the native Windows `IUIAutomation` accessibility tree to click buttons, links, tabs, menus, checkboxes, and fill inputs by spoken name.
-- **Voice Mouse Grid & Direct Mouse**:
-  - `show_mouse_grid`, `zoom_mouse_grid`, `click_mouse_grid`, `hide_mouse_grid` overlay a click-through numbered 6×6 grid (cells 1–36) with sub-cell zoom for custom canvases or unlabeled apps, alongside `mouse_action` (click, double-click, right-click, drag, scroll).
-- **Hands-Free Dictation Mode (`✍`)**:
-  - Continuous speech-to-text typing into any focused app (`set_dictation_mode` or HUD `✍` button) with spoken editing commands (`"new line"`, `"new paragraph"`, `"delete that"`, `"delete word"`, `"select all"`, `"undo"`, `"save file"`, `"stop dictation"`) and inline punctuation.
-- **Screen Vision**:
-  - `describe_screen` captures the active window or full screen and uses Gemini Vision to read dialogs, summarize pages, explain charts, or locate unlabeled visual controls.
-- **File Operations & Reversible Undo Ledger**:
-  - `list_files`, `search_files`, `read_text_file`, `write_text_file`, `create_folder`, `move_or_rename_file`, `copy_file`, `delete_file` (recoverable trash), `open_file_or_folder`, `undo_last_action`, and `list_undo_history`.
-- **Apps, Windows & System Settings**:
-  - `open_app`, `close_app` (polite `WM_CLOSE`), `switch_to_app`, `window_control` (maximize, minimize, snap, multi-monitor).
-  - `set_volume`, `change_volume`, `mute`, `set_brightness`, `change_brightness`, `media_control`.
-  - `set_windows_theme` (Dark/Light toggle with undo), `get_wireless_status`, `enable_wireless`, `disable_wireless` (Wi-Fi & Bluetooth), `open_windows_setting`, `read_clipboard`, `write_clipboard`.
-  - `get_datetime`, `system_status`, `lock_pc`, `sleep_pc`, `shutdown_pc`, `restart_pc`, `sign_out`, `cancel_shutdown`.
-- **Safety Gate, Prompt-Injection Boundary & DPAPI Secrets**:
-  - Every tool reports `done` (verified), `unverified`, `failed`, or `ask`.
-  - Sensitive/Critical actions require **user** confirmation (spoken phrase/code word or HUD click).
-  - External content (files, clipboard, screen vision) is wrapped inside `[UNTRUSTED_DATA]` markers.
-  - API key encrypted at rest with **Windows DPAPI** (`%APPDATA%\WALCOM\settings.json`), outside git.
+## Capabilities (Phases 1–3)
+- **Hybrid Cloud + Offline Brain (`HybridEngine`)**:
+  - **Cloud primary**: Ultra-low latency Gemini Live (`google-genai`) with model-ladder failover and session resumption.
+  - **Automatic Offline Failover**: Seamlessly switches to 100% local mode if Wi-Fi or cloud quota drops, and automatically reconnects when internet returns.
+  - **16 GB RAM CPU-Optimized Local Stack**:
+    - **Hearing**: Local CPU `faster-whisper` (`base` int8 with kernel warm-up + adaptive energy VAD).
+    - **Thinking**: Instant zero-LLM `local_reflex` (<10 ms for single PC commands even without Ollama) + `OfflineChatAgent` (`Ollama` / OpenAI-compatible `/v1/chat/completions`, default `qwen2.5:3b` ~1.9 GB, dynamic 18-tool CPU budget, `<think>` filter, and duplicate-call guard).
+    - **Speaking**: Neural `piper-tts` (~15× real-time on CPU, 1-click voice download in Settings) with automatic zero-download fallback to Windows SAPI.
+- **Local `"Hey WALCOM"` Wake Word & Auto-Sleep**:
+  - Sleeps after 2 minutes of silence; zero audio leaves your PC while sleeping. Supports one-breath wake + command (*"Hey WALCOM, open Calculator"*).
+- **UI Automation ("Click by Name") & Voice Mouse Grid**:
+  - `click_element`, `set_element_text`, `inspect_window_elements`, numbered `1–36` click-through `MouseGridOverlay` with zoom, and `mouse_action`.
+- **Hands-Free Dictation Mode (`✍`) & Screen Vision**:
+  - Continuous dictation with spoken punctuation and editing commands (`"new line"`, `"delete that"`, `"select all"`, `"stop dictation"`), plus `describe_screen` via Gemini Vision.
+- **File Operations, Reversible Undo & Windows Settings**:
+  - Full file/folder management with `undo_last_action`, Dark/Light theme toggle (undoable), Wi-Fi & Bluetooth control, 22 direct Windows Settings pages, clipboard tools, safety confirmation gate, `[UNTRUSTED_DATA]` boundary, and DPAPI secret storage.
 
 ## Quick Start
 Double-click `run.bat` or run from PowerShell:
@@ -32,6 +25,14 @@ Double-click `run.bat` or run from PowerShell:
 cd walcom
 .\.venv\Scripts\python.exe main.py
 ```
+
+### Optional: Full Offline Conversational LLM (16 GB RAM CPU)
+1. Install Ollama from https://ollama.com (or `winget install Ollama.Ollama`).
+2. Pull the recommended lightweight CPU model (~1.9 GB):
+   ```powershell
+   ollama pull qwen2.5:3b
+   ```
+3. Open **⚙ Settings** in WALCOM → click **Test Brain** (and optionally **Download Neural Voice**).
 
 ## Running Tests
 ```powershell
