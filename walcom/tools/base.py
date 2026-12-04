@@ -139,14 +139,19 @@ def load_all_tools() -> dict[str, Tool]:
     from .. import dictation  # noqa: F401
     from . import (  # noqa: F401
         apps,
+        comms,
         files,
         grid,
         keyboard,
         media,
+        memory_tools,
         os_settings,
+        research_tools,
+        routines_tools,
         system,
         uia,
         vision,
+        weather,
         web,
         windows,
     )

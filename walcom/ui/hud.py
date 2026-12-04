@@ -24,12 +24,15 @@ from PySide6.QtWidgets import (
 
 from ..dictation import DICTATION
 from ..engine.hybrid_engine import HybridEngine
-from ..engine.live_session import EngineCallbacks
+from ..engine.live_session import EngineCallbacks, _speak_local_notice
 from ..hotkey import GlobalHotkey
+from ..research import RESEARCH, ResearchTask
+from ..routines import ROUTINES, Routine
 from ..safety import ConfirmRequest
 from ..settings import Settings
 from ..tools.base import Risk
 from ..tools.grid import GRID
+from .companion_panels import CompanionHubDialog
 from .mouse_grid import MouseGridOverlay
 from .settings_dialog import SettingsDialog
 
@@ -158,6 +161,9 @@ class _Bridge(QObject):
     hotkey_edge = Signal(bool)
     grid_state = Signal(bool, object)
     dictation_state = Signal(bool)
+    routine_fired = Signal(object)
+    research_done = Signal(object)
+    companion_changed = Signal()
 
 
 class PulseOrb(QWidget):
@@ -234,10 +240,22 @@ class WalcomHUD(QMainWindow):
         self._bridge.hotkey_edge.connect(self._on_hotkey_edge)
         self._bridge.grid_state.connect(self._on_grid_state)
         self._bridge.dictation_state.connect(self._on_dictation_state)
+        self._bridge.routine_fired.connect(self._on_routine_fired)
+        self._bridge.research_done.connect(self._on_research_done)
+        self._bridge.companion_changed.connect(self._on_companion_changed)
 
+        self._hub_dialog: CompanionHubDialog | None = None
         self.grid_overlay = MouseGridOverlay()
         GRID.set_listener(lambda vis, rect: self._bridge.grid_state.emit(vis, rect))
         DICTATION.set_listener(lambda en: self._bridge.dictation_state.emit(en))
+        ROUTINES.set_handlers(
+            on_fire=lambda r: self._bridge.routine_fired.emit(r),
+            on_change=lambda: self._bridge.companion_changed.emit(),
+        )
+        RESEARCH.set_handlers(
+            on_complete=lambda t: self._bridge.research_done.emit(t),
+            on_update=lambda: self._bridge.companion_changed.emit(),
+        )
 
         self.engine = HybridEngine(
             settings,
@@ -261,6 +279,7 @@ class WalcomHUD(QMainWindow):
 
         # Auto-connect on launch if key exists; otherwise open Settings right away
         if auto_start:
+            ROUTINES.start()
             QTimer.singleShot(200, self._startup_flow)
 
     # ── UI construction ───────────────────────────────────────────────────
@@ -300,6 +319,12 @@ class WalcomHUD(QMainWindow):
         self.power_btn.setFixedWidth(72)
         self.power_btn.clicked.connect(self._toggle_power)
         hl.addWidget(self.power_btn)
+
+        self.hub_btn = QPushButton("🧠")
+        self.hub_btn.setToolTip("Memory, Routines & Research Reports")
+        self.hub_btn.setFixedWidth(38)
+        self.hub_btn.clicked.connect(lambda: self.open_companion_hub(0))
+        hl.addWidget(self.hub_btn)
 
         self.settings_btn = QPushButton("⚙")
         self.settings_btn.setToolTip("Settings")
@@ -610,10 +635,60 @@ class WalcomHUD(QMainWindow):
     def _toggle_dictation(self) -> None:
         DICTATION.set_enabled(not DICTATION.enabled)
 
+    def open_companion_hub(self, tab: int = 0) -> None:
+        if self._hub_dialog is None:
+            self._hub_dialog = CompanionHubDialog(initial_tab=tab, parent=self)
+        else:
+            self._hub_dialog.tabs.setCurrentIndex(tab)
+            self._hub_dialog.refresh_all()
+        self._hub_dialog.show()
+        self._hub_dialog.raise_()
+        self._hub_dialog.activateWindow()
+
+    def _on_companion_changed(self) -> None:
+        if self._hub_dialog is not None and self._hub_dialog.isVisible():
+            self._hub_dialog.refresh_all()
+
+    def _on_routine_fired(self, routine: Routine) -> None:
+        if routine.action_kind == "say":
+            self._on_tool_event(
+                "reminder",
+                {"name": routine.name},
+                {"status": "done", "message": f"🔔 {routine.payload}"},
+            )
+            _speak_local_notice(f"Reminder: {routine.payload}")
+        elif routine.action_kind == "do":
+            self._on_tool_event(
+                "routine",
+                {"name": routine.name},
+                {"status": "done", "message": f"Running scheduled routine: {routine.name}"},
+            )
+            self.engine.send_text(routine.payload)
+        elif routine.action_kind == "research":
+            t = RESEARCH.start_research(routine.payload, budget_minutes=3.0)
+            self._on_tool_event(
+                "routine_research",
+                {"name": routine.name},
+                {"status": "done", "message": f"Started scheduled research '{t.topic}' (task {t.id})."},
+            )
+
+    def _on_research_done(self, task: ResearchTask) -> None:
+        msg = f"Report ready for '{task.topic}': {task.summary}"
+        if task.report_path:
+            msg += f" (Saved to {task.report_path})"
+        self._on_tool_event("deep_research", {"id": task.id}, {"status": "done", "message": msg})
+        if self.settings.speak_confirmations:
+            _speak_local_notice(f"Your research report on {task.topic} is ready.")
+
     def closeEvent(self, ev) -> None:
         self._closed = True
+        ROUTINES.stop()
+        ROUTINES.set_handlers(None, None)
+        RESEARCH.set_handlers(None, None)
         GRID.set_listener(None)
         DICTATION.set_listener(None)
+        if self._hub_dialog is not None:
+            self._hub_dialog.close()
         self.grid_overlay.close()
         self.hotkey.stop()
         self.engine.stop()

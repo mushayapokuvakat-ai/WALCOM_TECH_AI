@@ -13,3 +13,7 @@ faster-whisper>=1.0,<2      # MIT         — local CPU Whisper speech-to-text
 piper-tts>=1.2,<2           # MIT         — local neural text-to-speech
 openwakeword>=0.6,<1        # Apache-2.0  — local wake-word engine
 httpx>=0.27,<1              # BSD         — Ollama / OpenAI-compatible local LLM client
+
+# Phase 4 — Deep research & web parsing (MIT licences)
+ddgs>=9,<10                 # MIT         — DuckDuckGo web & news search
+beautifulsoup4>=4.12,<5     # MIT         — clean HTML article extraction

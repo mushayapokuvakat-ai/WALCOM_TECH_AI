@@ -81,6 +81,27 @@ INTENT_BOOSTS: list[tuple[tuple[str, ...], tuple[str, ...]]] = [
         ("dictate", "dictation"),
         ("set_dictation_mode",),
     ),
+    (
+        ("remember", "memory", "forget", "my name", "live in", "city", "prefer"),
+        ("remember_fact", "recall_memories", "forget_memory"),
+    ),
+    (
+        ("remind", "reminder", "routine", "every day", "morning", "briefing", "quiet hours"),
+        ("set_reminder", "create_routine", "list_routines", "toggle_routine", "delete_routine", "set_quiet_hours"),
+    ),
+    (
+        ("weather", "temperature", "rain", "forecast"),
+        ("get_weather",),
+    ),
+    (
+        ("calendar", "agenda", "schedule", "appointment", "meeting", "event", "email", "mail", "inbox", "whatsapp", "message"),
+        ("add_calendar_event", "list_upcoming_events", "delete_calendar_event", "compose_email",
+         "read_outlook_inbox", "open_whatsapp_chat", "send_whatsapp_message"),
+    ),
+    (
+        ("research", "report", "investigate", "compare"),
+        ("start_deep_research", "get_research_status", "cancel_research_task"),
+    ),
 ]
 
 
