@@ -79,8 +79,18 @@ def main() -> int:
     (zip_file.with_suffix(".zip.sha256")).write_text(f"{zip_digest}  {zip_file.name}\n", encoding="utf-8")
     print(f"   Portable customer package ready: {zip_file} (SHA-256: {zip_digest[:16]}...)")
 
-    iscc = shutil.which("ISCC") or r"C:\Program Files (x86)\Inno Setup 6\ISCC.exe"
-    if Path(iscc).exists():
+    search_roots = [
+        Path(r"C:\Program Files (x86)"),
+        Path(r"C:\Program Files"),
+        Path(os.path.expandvars(r"%LOCALAPPDATA%\Programs")),
+    ]
+    candidates: list[str] = [shutil.which("ISCC") or ""]
+    for sr in search_roots:
+        if sr.is_dir():
+            for d in sorted(sr.glob("Inno Setup*"), reverse=True):
+                candidates.append(str(d / "ISCC.exe"))
+    iscc = next((c for c in candidates if c and Path(c).exists()), "")
+    if iscc:
         print("5/5 Compiling one-click installer with Inno Setup...")
         subprocess.run([iscc, str(HERE / "installer.iss")], cwd=str(HERE), check=True)
         for setup_exe in (ROOT / "dist").glob("WALCOM-Setup-*.exe"):

@@ -3,7 +3,7 @@
 
 #define MyAppName "WALCOM"
 #define MyAppVersion "1.0.0"
-#define MyAppPublisher "WALCOM AI"
+#define MyAppPublisher "WALCOM TECH AI"
 #define MyAppExeName "WALCOM.exe"
 
 [Setup]
@@ -11,6 +11,10 @@ AppId={{8D6E41A9-71D2-4F55-9D31-5A8A9E7C4001}
 AppName={#MyAppName}
 AppVersion={#MyAppVersion}
 AppPublisher={#MyAppPublisher}
+AppCopyright=© 2026 WALCOM TECH AI. All rights reserved.
+VersionInfoCompany=WALCOM TECH AI
+VersionInfoDescription=WALCOM™ — Voice Control for Your Entire PC
+VersionInfoVersion={#MyAppVersion}.0
 DefaultDirName={autopf}\{#MyAppName}
 DefaultGroupName={#MyAppName}
 PrivilegesRequired=lowest

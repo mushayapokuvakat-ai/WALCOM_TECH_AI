@@ -1,0 +1,30 @@
+# UTF-8
+VSVersionInfo(
+  ffi=FixedFileInfo(
+    filevers=(1, 0, 0, 0),
+    prodvers=(1, 0, 0, 0),
+    mask=0x3f,
+    flags=0x0,
+    OS=0x40004,
+    fileType=0x1,
+    subtype=0x0,
+    date=(0, 0)
+  ),
+  kids=[
+    StringFileInfo(
+      [
+      StringTable(
+        '040904B0',
+        [StringStruct('CompanyName', 'WALCOM TECH AI'),
+        StringStruct('FileDescription', 'WALCOM™ — Voice Control for Your Entire PC'),
+        StringStruct('FileVersion', '1.0.0'),
+        StringStruct('InternalName', 'WALCOM'),
+        StringStruct('LegalCopyright', '© 2026 WALCOM TECH AI. All rights reserved.'),
+        StringStruct('LegalTrademarks', 'WALCOM™ and WALCOM TECH AI™ are trademarks of WALCOM TECH AI.'),
+        StringStruct('OriginalFilename', 'WALCOM.exe'),
+        StringStruct('ProductName', 'WALCOM™ Voice PC Assistant'),
+        StringStruct('ProductVersion', '1.0.0')])
+      ]),
+    VarFileInfo([VarStruct('Translation', [1033, 1200])])
+  ]
+)

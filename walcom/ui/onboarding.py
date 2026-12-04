@@ -17,6 +17,7 @@ from PySide6.QtWidgets import (
     QWidget,
 )
 
+from .. import BRAND_NAME, COPYRIGHT_NOTICE
 from ..engine.audio_io import Microphone, list_devices
 from ..memory import MEMORY
 from ..settings import Settings
@@ -37,9 +38,9 @@ class OnboardingWizard(QDialog):
         self._bridge = _MicBridge()
         self._bridge.level.connect(self._on_mic_level)
 
-        self.setWindowTitle("Welcome to WALCOM")
+        self.setWindowTitle(f"Welcome to WALCOM™ — {BRAND_NAME}")
         self.setStyleSheet(STYLESHEET)
-        self.setFixedSize(500, 390)
+        self.setFixedSize(500, 415)
         self.setModal(True)
 
         root = QVBoxLayout(self)
@@ -68,6 +69,11 @@ class OnboardingWizard(QDialog):
         self.next_btn.clicked.connect(self._go_next)
         nav.addWidget(self.next_btn)
         root.addLayout(nav)
+
+        foot = QLabel(f"{BRAND_NAME} · {COPYRIGHT_NOTICE}")
+        foot.setAlignment(Qt.AlignmentFlag.AlignCenter)
+        foot.setStyleSheet("font-size: 10px; color: #64748b;")
+        root.addWidget(foot)
 
     # ── Pages ─────────────────────────────────────────────────────────────
     def _build_page_welcome(self) -> None:

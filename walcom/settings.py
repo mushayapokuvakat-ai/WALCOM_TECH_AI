@@ -50,7 +50,7 @@ class Settings:
     minimize_to_tray: bool = True
     crash_reports_opt_in: bool = False  # strict privacy by default
     auto_check_updates: bool = True
-    update_repo: str = ""               # optional "owner/repo" for GitHub Releases check
+    update_repo: str = "mushayapokuvakat-ai/WALCOM_TECH_AI"
     remote_dashboard_enabled: bool = False
     remote_port: int = 8765
     disabled_plugins: list[str] = field(default_factory=list)

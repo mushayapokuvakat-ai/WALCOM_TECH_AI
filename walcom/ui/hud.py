@@ -6,6 +6,8 @@ main thread strictly via Signal emissions so UI updates are 100% thread-safe.
 from __future__ import annotations
 
 import html
+import threading
+import webbrowser
 
 from PySide6.QtCore import QObject, QPoint, QRectF, Qt, QTimer, Signal
 from PySide6.QtGui import QAction, QColor, QGuiApplication, QIcon, QPainter, QPaintEvent, QPen, QPixmap
@@ -25,6 +27,7 @@ from PySide6.QtWidgets import (
     QWidget,
 )
 
+from .. import BRAND_NAME, COPYRIGHT_NOTICE, __version__
 from ..dictation import DICTATION
 from ..engine.hybrid_engine import HybridEngine
 from ..engine.live_session import EngineCallbacks, _speak_local_notice
@@ -37,6 +40,7 @@ from ..settings import Settings
 from ..tools.base import Risk, load_all_tools
 from ..tools.grid import GRID
 from ..tools.verticals import set_pack_listener
+from ..updater import check_github_release
 from .companion_panels import CompanionHubDialog
 from .mouse_grid import MouseGridOverlay
 from .phone_dialog import PhoneCompanionDialog
@@ -190,6 +194,7 @@ class _Bridge(QObject):
     remote_cmd = Signal(str)
     remote_confirm = Signal(bool)
     pack_changed = Signal(str)
+    update_found = Signal(str, str)
 
 
 class PulseOrb(QWidget):
@@ -274,6 +279,7 @@ class WalcomHUD(QMainWindow):
         self._bridge.remote_cmd.connect(self.engine_send_from_remote)
         self._bridge.remote_confirm.connect(self._resolve_confirm)
         self._bridge.pack_changed.connect(self._apply_pack_ui)
+        self._bridge.update_found.connect(self._on_update_found)
         set_pack_listener(lambda pk: self._bridge.pack_changed.emit(pk))
 
         load_all_tools()
@@ -359,11 +365,14 @@ class WalcomHUD(QMainWindow):
 
         titles = QVBoxLayout()
         titles.setSpacing(1)
-        self.title_lbl = QLabel(self.settings.assistant_name)
+        self.title_lbl = QLabel(f"{self.settings.assistant_name}™")
         self.title_lbl.setStyleSheet("font-size: 15px; font-weight: 700; letter-spacing: 0.6px;")
+        self.brand_sub_lbl = QLabel(BRAND_NAME)
+        self.brand_sub_lbl.setStyleSheet("font-size: 9px; font-weight: 700; color: #38bdf8; letter-spacing: 1.1px;")
         self.status_lbl = QLabel("Ready")
         self.status_lbl.setStyleSheet("font-size: 11px; color: #94a3b8;")
         titles.addWidget(self.title_lbl)
+        titles.addWidget(self.brand_sub_lbl)
         titles.addWidget(self.status_lbl)
         hl.addLayout(titles, 1)
 
@@ -391,6 +400,17 @@ class WalcomHUD(QMainWindow):
         hl.addWidget(self.settings_btn)
 
         root.addWidget(header)
+
+        # 1b. Update notification banner (shown automatically when a newer GitHub Release exists)
+        self.update_btn = QPushButton("")
+        self.update_btn.setVisible(False)
+        self.update_btn.setStyleSheet(
+            "background-color: #1d4ed8; border: none; border-radius: 0px; color: #ffffff; "
+            "font-size: 12px; font-weight: 700; padding: 6px 12px;"
+        )
+        self._latest_release_url = ""
+        self.update_btn.clicked.connect(lambda: webbrowser.open(self._latest_release_url) if self._latest_release_url else None)
+        root.addWidget(self.update_btn)
 
         # 2. Confirmation banner (hidden unless a sensitive/critical tool waits)
         self.confirm_frame = QFrame()
@@ -499,6 +519,18 @@ class WalcomHUD(QMainWindow):
         bl.addWidget(send_btn)
 
         root.addWidget(bottom)
+
+        # 5. Official WALCOM TECH AI™ Brand Banner / Footer
+        brand_bar = QFrame()
+        brand_bar.setStyleSheet("background-color: #080d1a; border-top: 1px solid #1e293b;")
+        bbl = QHBoxLayout(brand_bar)
+        bbl.setContentsMargins(12, 4, 12, 5)
+        brand_lbl = QLabel(f"<b>{BRAND_NAME}</b> · v{__version__} · {COPYRIGHT_NOTICE}")
+        brand_lbl.setAlignment(Qt.AlignmentFlag.AlignCenter)
+        brand_lbl.setStyleSheet("font-size: 10px; color: #64748b; letter-spacing: 0.4px;")
+        bbl.addWidget(brand_lbl)
+        root.addWidget(brand_bar)
+
         self._refresh_mic_button()
         self._apply_pack_ui(self.settings.active_pack)
 
@@ -522,6 +554,8 @@ class WalcomHUD(QMainWindow):
     def _startup_flow(self) -> None:
         if self._closed or not self.isVisible():
             return
+        if self.settings.auto_check_updates and self.settings.update_repo:
+            threading.Thread(target=self._check_updates_bg, name="walcom-updater", daemon=True).start()
         if self.settings.engine_mode in ("offline", "hybrid") and (
             self.settings.engine_mode == "offline" or self.settings.api_key
         ):
@@ -762,6 +796,20 @@ class WalcomHUD(QMainWindow):
         self._on_tool_event("deep_research", {"id": task.id}, {"status": "done", "message": msg})
         if self.settings.speak_confirmations:
             _speak_local_notice(f"Your research report on {task.topic} is ready.")
+
+    def _check_updates_bg(self) -> None:
+        try:
+            info = check_github_release(self.settings.update_repo)
+            if info.available:
+                url = info.release_url or f"https://github.com/{self.settings.update_repo}/releases"
+                self._bridge.update_found.emit(info.latest_version, url)
+        except Exception:
+            pass
+
+    def _on_update_found(self, latest_ver: str, url: str) -> None:
+        self._latest_release_url = url
+        self.update_btn.setText(f"🚀 WALCOM™ v{latest_ver} is available — Click to download update")
+        self.update_btn.setVisible(True)
 
     def _apply_pack_ui(self, pack: str) -> None:
         pk = (pack or "general").lower()

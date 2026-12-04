@@ -5,6 +5,7 @@ from PyInstaller.utils.hooks import collect_data_files, collect_submodules
 
 ROOT = Path(SPECPATH).resolve().parent
 ICON_PATH = Path(SPECPATH).resolve() / "walcom.ico"
+VERSION_FILE = Path(SPECPATH).resolve() / "version_info.txt"
 
 datas = [
     (str(ROOT / "plugins"), "plugins"),
@@ -50,6 +51,7 @@ exe = EXE(
     console=False,
     disable_windowed_traceback=False,
     icon=str(ICON_PATH) if ICON_PATH.exists() else None,
+    version=str(VERSION_FILE) if VERSION_FILE.exists() else None,
 )
 
 coll = COLLECT(
