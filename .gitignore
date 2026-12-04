@@ -21,4 +21,6 @@ data/
 # Build / installer artifacts
 build/
 dist/
-*.spec
+/*.spec
+packaging/*.ico
+packaging/*.sha256

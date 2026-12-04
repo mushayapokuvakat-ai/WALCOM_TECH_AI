@@ -24,6 +24,7 @@ from ..engine.ollama_client import (
     RECOMMENDED_CPU_MODEL,
     probe_local_llm,
 )
+from ..startup import set_autostart
 from ..settings import (
     DEFAULT_MODEL,
     FALLBACK_MODELS,
@@ -224,6 +225,18 @@ class SettingsDialog(QDialog):
         self.search_chk.setChecked(settings.google_search)
         root.addWidget(self.search_chk)
 
+        self.boot_chk = QCheckBox("Start WALCOM automatically when Windows signs in")
+        self.boot_chk.setChecked(settings.start_on_boot)
+        root.addWidget(self.boot_chk)
+
+        self.tray_chk = QCheckBox("Keep running in the Windows system tray when window is closed")
+        self.tray_chk.setChecked(settings.minimize_to_tray)
+        root.addWidget(self.tray_chk)
+
+        self.crash_chk = QCheckBox("Save scrubbed local crash diagnostics (opt-in)")
+        self.crash_chk.setChecked(settings.crash_reports_opt_in)
+        root.addWidget(self.crash_chk)
+
         buttons = QDialogButtonBox(
             QDialogButtonBox.StandardButton.Save | QDialogButtonBox.StandardButton.Cancel
         )
@@ -295,5 +308,9 @@ class SettingsDialog(QDialog):
         s.barge_in = self.barge_chk.isChecked()
         s.speak_confirmations = self.confirm_voice_chk.isChecked()
         s.google_search = self.search_chk.isChecked()
+        s.start_on_boot = self.boot_chk.isChecked()
+        s.minimize_to_tray = self.tray_chk.isChecked()
+        s.crash_reports_opt_in = self.crash_chk.isChecked()
         s.save()
+        set_autostart(s.start_on_boot)
         self.accept()

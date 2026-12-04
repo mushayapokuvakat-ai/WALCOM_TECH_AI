@@ -10,7 +10,9 @@ from PySide6.QtWidgets import QApplication
 
 from walcom import APP_NAME, paths
 from walcom.settings import Settings
+from walcom.telemetry import install_crash_hooks
 from walcom.ui.hud import WalcomHUD
+from walcom.ui.onboarding import OnboardingWizard
 
 
 def _setup_logging() -> None:
@@ -32,9 +34,9 @@ def _setup_logging() -> None:
 
 def main() -> int:
     _setup_logging()
+    install_crash_hooks()
     if sys.platform == "win32":
         try:
-            # Per-Monitor V2 DPI awareness so UIA bounds & mouse coordinates match physical pixels
             ctypes.windll.user32.SetProcessDpiAwarenessContext(ctypes.c_ssize_t(-4))
         except Exception:
             pass
@@ -47,12 +49,15 @@ def main() -> int:
     app.setApplicationName(APP_NAME)
 
     settings = Settings.load()
-    # Persist into %APPDATA%\WALCOM\settings.json on first real run if seeded locally
     if settings.api_key_token and not paths.settings_file().exists():
         try:
             settings.save()
         except Exception:
             pass
+
+    if not settings.onboarding_completed:
+        wiz = OnboardingWizard(settings)
+        wiz.exec()
 
     hud = WalcomHUD(settings)
     hud.show()

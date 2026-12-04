@@ -155,4 +155,7 @@ def load_all_tools() -> dict[str, Tool]:
         web,
         windows,
     )
+    from ..plugins import PLUGINS
+
+    PLUGINS.load_all()
     return REGISTRY

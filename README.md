@@ -1,28 +1,31 @@
 # WALCOM — Voice Control for Your Whole PC
 
-**WALCOM** is a clean-room Windows desktop voice assistant built from scratch for hands-free control of your entire computer, hybrid Cloud + Offline operation, honest action verification, and commercial readiness.
+**WALCOM** (`v0.5.0`) is a clean-room Windows desktop voice assistant built from scratch for hands-free control of your entire computer, hybrid Cloud + Offline operation, honest action verification, and commercial distribution.
 
-## Capabilities (Phases 1–4)
+## Capabilities (Phases 1–5)
+- **Product-Ready Desktop Experience**:
+  - **First-Run Onboarding Wizard**: Interactive 3-step setup with a **live Microphone Test Meter**, engine selector, home-city setup, and voice cheat sheet.
+  - **System Tray & Windows Auto-Start**: Runs quietly in the Windows notification area and optionally launches at sign-in (`HKCU\...\Run`).
+  - **Authenticated Phone Companion Remote (`📱`)**: Pair any phone on your Wi-Fi via **QR code or 6-digit PIN** (`HttpOnly; SameSite=Strict` session cookies + brute-force PIN lockout) to send commands, tap media/volume/undo controls, and approve safety prompts remotely.
+  - **Drop-In Plugin System (`🧩`)**: Drop a single `.py` file into `plugins/` or `%APPDATA%\WALCOM\plugins/` using `@plugin_tool(...)` — fault-isolated per plugin and manageably enabled/disabled in the Companion Hub. Ships with `pomodoro_focus.py`.
+  - **Privacy-First Crash Diagnostics & Release Updater**: Off-by-default crash logger that scrubs API keys, Bearer tokens, DPAPI blobs, and Windows usernames, plus semantic GitHub release checks and SHA-256 installer verification.
+  - **One-Command Standalone `.exe` & Installer Pipeline**: `packaging/build_release.py` (`PyInstaller` + `Inno Setup 6`).
 - **Hybrid Cloud + Offline Brain (`HybridEngine`)**:
-  - **Cloud primary**: Gemini Live (`google-genai`) real-time voice + tool calling with model-ladder failover and session resumption.
-  - **Automatic Offline Failover (16 GB RAM CPU-Tuned)**: Switches automatically to local `faster-whisper` (`base` int8) + instant `local_reflex` / `Ollama` (`qwen2.5:3b` with 18-tool smart budget) + neural `piper-tts` / Windows SAPI when internet drops, and reconnects when restored.
-  - **Local `"Hey WALCOM"` Wake Word**: Auto-sleeps after 2 minutes of silence; zero cloud audio while asleep; supports one-breath wake + command.
-- **Everyday Companion (`🧠` Hub on HUD)**:
-  - **DPAPI-Encrypted Memory (`memory.sqlite3`)**: `remember_fact`, `recall_memories`, `forget_memory` + one-click view/delete UI for POPIA/GDPR transparency.
-  - **Routines, Smart Reminders & Quiet Hours**: `set_reminder`, `create_routine` (`daily`, `weekly`, `interval`), customizable **Morning Briefing**, and `set_quiet_hours` (holds back unprompted routines while explicit reminders still ring).
-  - **SSRF-Safe Background Deep Research**: `start_deep_research`, `get_research_status`, `cancel_research_task` — isolated from user memory/tools, blocks loopback/private/metadata SSRF on every redirect, verifies exact quotes in Python code against saved pages, sanitizes citations, and writes cited Markdown reports.
-  - **Weather, Encrypted Agenda, Email & WhatsApp**: `get_weather` (Open-Meteo, auto-infers home city from memory), `add_calendar_event` / `list_upcoming_events` (encrypted local SQLite + Google Calendar / `.ics` sync), `compose_email`, `read_outlook_inbox`, `open_whatsapp_chat`, and confirmation-gated `send_whatsapp_message`.
-- **Full Hands-Free PC Control**:
-  - **UI Automation ("Click by Name")**: `click_element`, `set_element_text`, `inspect_window_elements`, and `mouse_action`.
-  - **Voice Mouse Grid (`#`)**: Click-through numbered `1–36` overlay with sub-cell zoom.
-  - **Dictation Mode (`✍`)**: Continuous speech-to-text into any app with spoken editing commands and inline punctuation.
-  - **Screen Vision, Files + Reversible Undo & Windows Settings**: `describe_screen`, full file/folder ops with `undo_last_action`, Dark/Light theme toggle, Wi-Fi/Bluetooth radios, 22 Settings deep-links, clipboard, and DPAPI secret storage.
+  - Gemini Live primary with automatic failover to local CPU `faster-whisper` (`base` int8) + `local_reflex` / `Ollama` (`qwen2.5:3b`) + neural `piper-tts` / Windows SAPI, plus local `"Hey WALCOM"` wake word.
+- **Everyday Companion (`🧠`) & Full Hands-Free PC Control**:
+  - DPAPI-encrypted Memory, Routines/Reminders & Quiet Hours, SSRF-safe Deep Research with code quote verification, Weather, Encrypted Agenda, Email & WhatsApp, UI Automation (`click_element`), `1–36` Voice Mouse Grid (`#`), Dictation Mode (`✍`), Screen Vision, Files + Undo, and Windows Settings.
 
-## Quick Start
+## Quick Start (Development)
 Double-click `run.bat` or run from PowerShell:
 ```powershell
 cd walcom
 .\.venv\Scripts\python.exe main.py
+```
+
+## Build Standalone `WALCOM.exe` & Installer
+```powershell
+cd walcom
+.\.venv\Scripts\python.exe packaging\build_release.py
 ```
 
 ## Running Tests

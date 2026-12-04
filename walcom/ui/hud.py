@@ -8,16 +8,19 @@ from __future__ import annotations
 import html
 
 from PySide6.QtCore import QObject, QPoint, QRectF, Qt, QTimer, Signal
-from PySide6.QtGui import QColor, QGuiApplication, QPainter, QPaintEvent, QPen
+from PySide6.QtGui import QAction, QColor, QGuiApplication, QIcon, QPainter, QPaintEvent, QPen, QPixmap
 from PySide6.QtWidgets import (
+    QApplication,
     QFrame,
     QHBoxLayout,
     QLabel,
     QLineEdit,
     QMainWindow,
+    QMenu,
     QPushButton,
     QScrollArea,
     QSizePolicy,
+    QSystemTrayIcon,
     QVBoxLayout,
     QWidget,
 )
@@ -26,14 +29,16 @@ from ..dictation import DICTATION
 from ..engine.hybrid_engine import HybridEngine
 from ..engine.live_session import EngineCallbacks, _speak_local_notice
 from ..hotkey import GlobalHotkey
+from ..remote import PhoneDashboardServer
 from ..research import RESEARCH, ResearchTask
 from ..routines import ROUTINES, Routine
-from ..safety import ConfirmRequest
+from ..safety import ConfirmRequest, Gate
 from ..settings import Settings
-from ..tools.base import Risk
+from ..tools.base import Risk, load_all_tools
 from ..tools.grid import GRID
 from .companion_panels import CompanionHubDialog
 from .mouse_grid import MouseGridOverlay
+from .phone_dialog import PhoneCompanionDialog
 from .settings_dialog import SettingsDialog
 
 STYLESHEET = """
@@ -164,6 +169,8 @@ class _Bridge(QObject):
     routine_fired = Signal(object)
     research_done = Signal(object)
     companion_changed = Signal()
+    remote_cmd = Signal(str)
+    remote_confirm = Signal(bool)
 
 
 class PulseOrb(QWidget):
@@ -226,6 +233,8 @@ class WalcomHUD(QMainWindow):
     def __init__(self, settings: Settings, auto_start: bool = True) -> None:
         super().__init__()
         self.settings = settings
+        self._auto_start_mode = auto_start
+        self._force_quit = not auto_start
         self._closed = False
         self._state = "disconnected"
         self._active_confirm: ConfirmRequest | None = None
@@ -243,8 +252,23 @@ class WalcomHUD(QMainWindow):
         self._bridge.routine_fired.connect(self._on_routine_fired)
         self._bridge.research_done.connect(self._on_research_done)
         self._bridge.companion_changed.connect(self._on_companion_changed)
+        self._bridge.remote_cmd.connect(self.engine_send_from_remote)
+        self._bridge.remote_confirm.connect(self._resolve_confirm)
 
+        load_all_tools()
+        self._quick_gate = Gate(
+            confirmer=lambda _p, _r: False,
+            on_event=lambda n, a, res: self._bridge.tool_event.emit(n, a, res),
+        )
+        self.phone_server = PhoneDashboardServer(
+            on_command=lambda txt: self._bridge.remote_cmd.emit(txt),
+            on_quick_tool=self._quick_gate.run,
+            on_confirm_answer=lambda ok: self._bridge.remote_confirm.emit(ok),
+            port=settings.remote_port or 8765,
+        )
         self._hub_dialog: CompanionHubDialog | None = None
+        self._phone_dialog: PhoneCompanionDialog | None = None
+        self._tray: QSystemTrayIcon | None = None
         self.grid_overlay = MouseGridOverlay()
         GRID.set_listener(lambda vis, rect: self._bridge.grid_state.emit(vis, rect))
         DICTATION.set_listener(lambda en: self._bridge.dictation_state.emit(en))
@@ -275,6 +299,13 @@ class WalcomHUD(QMainWindow):
         self._build_ui()
         self._apply_window_flags(initial=True)
         self._position_bottom_right()
+        if auto_start:
+            self._setup_tray()
+            if self.settings.remote_dashboard_enabled:
+                try:
+                    self.phone_server.start()
+                except Exception:
+                    pass
         self.hotkey.start()
 
         # Auto-connect on launch if key exists; otherwise open Settings right away
@@ -319,6 +350,12 @@ class WalcomHUD(QMainWindow):
         self.power_btn.setFixedWidth(72)
         self.power_btn.clicked.connect(self._toggle_power)
         hl.addWidget(self.power_btn)
+
+        self.phone_btn = QPushButton("📱")
+        self.phone_btn.setToolTip("Pair Phone Companion Remote (QR Code)")
+        self.phone_btn.setFixedWidth(36)
+        self.phone_btn.clicked.connect(self.open_phone_remote)
+        hl.addWidget(self.phone_btn)
 
         self.hub_btn = QPushButton("🧠")
         self.hub_btn.setToolTip("Memory, Routines & Research Reports")
@@ -459,7 +496,9 @@ class WalcomHUD(QMainWindow):
     def _on_status(self, state: str, detail: str) -> None:
         self._state = state
         self.orb.set_state(state)
-        self.status_lbl.setText(detail or state.capitalize())
+        txt = detail or state.capitalize()
+        self.status_lbl.setText(txt)
+        self.phone_server.status_text = txt
         self.power_btn.setText("Stop" if self.engine.is_running else "Connect")
         self._refresh_mic_button()
 
@@ -573,6 +612,7 @@ class WalcomHUD(QMainWindow):
 
         if finished:
             self._live_bubbles.pop(role, None)
+            self.phone_server.record_feed(who, text)
 
     def _on_tool_event(self, name: str, _args: dict, result: dict) -> None:
         status = str(result.get("status", "unverified")).lower()
@@ -595,9 +635,11 @@ class WalcomHUD(QMainWindow):
             "border-radius: 7px; padding: 7px 10px;"
         )
         self._insert_widget(card)
+        self.phone_server.record_feed(f"{tag} · {name}", msg)
 
     def _on_confirm(self, req: ConfirmRequest | None) -> None:
         self._active_confirm = req
+        self.phone_server.confirm_prompt = req.prompt if req else ""
         if req is None:
             self.confirm_frame.setVisible(False)
             return
@@ -680,13 +722,90 @@ class WalcomHUD(QMainWindow):
         if self.settings.speak_confirmations:
             _speak_local_notice(f"Your research report on {task.topic} is ready.")
 
+    def engine_send_from_remote(self, txt: str) -> None:
+        self.engine.send_text(txt)
+
+    def open_phone_remote(self) -> None:
+        if self._phone_dialog is None:
+            self._phone_dialog = PhoneCompanionDialog(self.phone_server, self)
+        self._phone_dialog.show()
+        self._phone_dialog.raise_()
+        self._phone_dialog.activateWindow()
+
+    def _make_tray_icon(self) -> QIcon:
+        pm = QPixmap(32, 32)
+        pm.fill(Qt.GlobalColor.transparent)
+        p = QPainter(pm)
+        p.setRenderHint(QPainter.RenderHint.Antialiasing)
+        p.setBrush(QColor("#10b981"))
+        p.setPen(QPen(QColor("#38bdf8"), 2))
+        p.drawEllipse(3, 3, 26, 26)
+        p.end()
+        return QIcon(pm)
+
+    def _setup_tray(self) -> None:
+        if not QSystemTrayIcon.isSystemTrayAvailable():
+            return
+        icon = self._make_tray_icon()
+        self.setWindowIcon(icon)
+        tray = QSystemTrayIcon(icon, self)
+        tray.setToolTip("WALCOM — Voice PC Assistant")
+        menu = QMenu()
+        act_show = QAction("Show WALCOM", self)
+        act_show.triggered.connect(self._restore_from_tray)
+        act_mute = QAction("Mute / Unmute Mic", self)
+        act_mute.triggered.connect(lambda: (self.engine.toggle_mute(), self._refresh_mic_button()))
+        act_phone = QAction("Phone Remote (QR)", self)
+        act_phone.triggered.connect(self.open_phone_remote)
+        act_quit = QAction("Quit WALCOM", self)
+        act_quit.triggered.connect(self.shutdown_app)
+        menu.addAction(act_show)
+        menu.addAction(act_mute)
+        menu.addAction(act_phone)
+        menu.addSeparator()
+        menu.addAction(act_quit)
+        tray.setContextMenu(menu)
+        tray.activated.connect(
+            lambda reason: self._restore_from_tray()
+            if reason == QSystemTrayIcon.ActivationReason.Trigger
+            else None
+        )
+        tray.show()
+        self._tray = tray
+
+    def _restore_from_tray(self) -> None:
+        self.showNormal()
+        self.raise_()
+        self.activateWindow()
+
+    def shutdown_app(self) -> None:
+        self._force_quit = True
+        self.close()
+        app = QApplication.instance()
+        if app is not None:
+            app.quit()
+
     def closeEvent(self, ev) -> None:
+        if (
+            not self._force_quit
+            and self.settings.minimize_to_tray
+            and self._tray is not None
+            and self._tray.isVisible()
+        ):
+            ev.ignore()
+            self.hide()
+            return
         self._closed = True
         ROUTINES.stop()
         ROUTINES.set_handlers(None, None)
         RESEARCH.set_handlers(None, None)
         GRID.set_listener(None)
         DICTATION.set_listener(None)
+        self.phone_server.stop()
+        if self._tray is not None:
+            self._tray.hide()
+        if self._phone_dialog is not None:
+            self._phone_dialog.close()
         if self._hub_dialog is not None:
             self._hub_dialog.close()
         self.grid_overlay.close()

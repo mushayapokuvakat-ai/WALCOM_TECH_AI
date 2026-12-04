@@ -44,6 +44,16 @@ class Settings:
     always_on_top: bool = True
     speak_confirmations: bool = True
     google_search: bool = True
+    # Phase 5 — Product-ready settings
+    onboarding_completed: bool = False
+    start_on_boot: bool = False
+    minimize_to_tray: bool = True
+    crash_reports_opt_in: bool = False  # strict privacy by default
+    auto_check_updates: bool = True
+    update_repo: str = ""               # optional "owner/repo" for GitHub Releases check
+    remote_dashboard_enabled: bool = False
+    remote_port: int = 8765
+    disabled_plugins: list[str] = field(default_factory=list)
     api_key_token: str = field(default="", repr=False)
 
     # ── API key (encrypted at rest) ──────────────────────────────────────

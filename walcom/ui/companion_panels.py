@@ -22,8 +22,10 @@ from PySide6.QtWidgets import (
 )
 
 from ..memory import CATEGORIES, MEMORY
+from ..plugins import PLUGINS, user_plugins_dir
 from ..research import RESEARCH
 from ..routines import ROUTINES
+from ..settings import Settings
 
 
 class CompanionHubDialog(QDialog):
@@ -42,14 +44,16 @@ class CompanionHubDialog(QDialog):
         self._build_memory_tab()
         self._build_routines_tab()
         self._build_research_tab()
+        self._build_plugins_tab()
 
-        self.tabs.setCurrentIndex(max(0, min(initial_tab, 2)))
+        self.tabs.setCurrentIndex(max(0, min(initial_tab, 3)))
         self.refresh_all()
 
     def refresh_all(self) -> None:
         self._refresh_memory()
         self._refresh_routines()
         self._refresh_research()
+        self._refresh_plugins()
 
     # ── Tab 1: Memory ─────────────────────────────────────────────────────
     def _build_memory_tab(self) -> None:
@@ -247,3 +251,57 @@ class CompanionHubDialog(QDialog):
     def _cancel_res(self, tid: str) -> None:
         RESEARCH.cancel(tid)
         self._refresh_research()
+
+    # ── Tab 4: Plugins ────────────────────────────────────────────────────
+    def _build_plugins_tab(self) -> None:
+        page = QWidget()
+        lay = QVBoxLayout(page)
+
+        top = QHBoxLayout()
+        info = QLabel("Drop single `.py` files into your Plugins folder to teach WALCOM new voice skills.")
+        info.setStyleSheet("color: #94a3b8; font-size: 12px;")
+        open_dir_btn = QPushButton("Open Plugins Folder")
+        open_dir_btn.clicked.connect(lambda: os.startfile(str(user_plugins_dir())))  # noqa: S606
+        reload_btn = QPushButton("Reload")
+        reload_btn.clicked.connect(self._reload_plugins)
+        top.addWidget(info, 1)
+        top.addWidget(open_dir_btn)
+        top.addWidget(reload_btn)
+        lay.addLayout(top)
+
+        self.plug_table = QTableWidget(0, 4)
+        self.plug_table.setHorizontalHeaderLabels(["Plugin", "Tools", "Status", "Toggle"])
+        self.plug_table.horizontalHeader().setSectionResizeMode(0, QHeaderView.ResizeMode.Stretch)
+        self.plug_table.horizontalHeader().setSectionResizeMode(1, QHeaderView.ResizeMode.Stretch)
+        self.plug_table.verticalHeader().setVisible(False)
+        lay.addWidget(self.plug_table, 1)
+
+        self.tabs.addTab(page, "🧩 Plugins")
+
+    def _reload_plugins(self) -> None:
+        PLUGINS.load_all()
+        self._refresh_plugins()
+
+    def _refresh_plugins(self) -> None:
+        items = PLUGINS.list_plugins()
+        self.plug_table.setRowCount(len(items))
+        for row, p in enumerate(items):
+            self.plug_table.setItem(row, 0, QTableWidgetItem(f"{p.name} (v{p.version})"))
+            self.plug_table.setItem(row, 1, QTableWidgetItem(", ".join(p.tools) or "—"))
+            status = f"Error: {p.error[:40]}" if p.error else ("Active" if p.enabled else "Disabled")
+            self.plug_table.setItem(row, 2, QTableWidgetItem(status))
+            btn = QPushButton("Disable" if p.enabled else "Enable")
+            btn.clicked.connect(lambda _c=False, name=p.name, en=p.enabled: self._toggle_plugin(name, not en))
+            self.plug_table.setCellWidget(row, 3, btn)
+
+    def _toggle_plugin(self, name: str, enable: bool) -> None:
+        s = Settings.load()
+        dis = {d.lower() for d in s.disabled_plugins}
+        if enable:
+            dis.discard(name.lower())
+        else:
+            dis.add(name.lower())
+        s.disabled_plugins = sorted(dis)
+        s.save()
+        PLUGINS.load_all(s.disabled_plugins)
+        self._refresh_plugins()

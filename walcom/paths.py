@@ -17,8 +17,11 @@ def data_dir() -> Path:
     d = Path(base) / APP_NAME
     try:
         d.mkdir(parents=True, exist_ok=True)
+        probe = d / ".walcom_probe"
+        probe.write_bytes(b"")
+        probe.unlink(missing_ok=True)
         return d
-    except PermissionError:
+    except OSError:
         fallback = Path(__file__).resolve().parent.parent / ".local_data"
         fallback.mkdir(parents=True, exist_ok=True)
         return fallback

@@ -17,3 +17,6 @@ httpx>=0.27,<1              # BSD         — Ollama / OpenAI-compatible local L
 # Phase 4 — Deep research & web parsing (MIT licences)
 ddgs>=9,<10                 # MIT         — DuckDuckGo web & news search
 beautifulsoup4>=4.12,<5     # MIT         — clean HTML article extraction
+
+# Phase 5 — Phone companion QR pairing (BSD licence)
+qrcode>=7.4,<9              # BSD         — QR code generation for phone pairing
