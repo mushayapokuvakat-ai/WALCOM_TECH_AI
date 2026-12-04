@@ -54,6 +54,14 @@ class Settings:
     remote_dashboard_enabled: bool = False
     remote_port: int = 8765
     disabled_plugins: list[str] = field(default_factory=list)
+    # Phase 6 — Vertical packs, multilingual & policy controls
+    active_pack: str = "general"        # general | accessibility | elder_care | business
+    preferred_language: str = "auto"    # auto | en | zu | xh | af | st | tn | nso | sw | fr | pt | es | ar
+    speech_rate: int = 1                # -3 (slow/clear) .. +4 (fast) for local SAPI speech
+    policy_lock_critical: bool = False  # Care / School mode: block shutdown, restart, sign_out
+    business_name: str = ""
+    business_currency: str = "USD"
+    emergency_contact: str = ""
     api_key_token: str = field(default="", repr=False)
 
     # ── API key (encrypted at rest) ──────────────────────────────────────

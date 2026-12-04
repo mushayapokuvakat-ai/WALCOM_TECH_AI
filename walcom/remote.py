@@ -48,7 +48,7 @@ MOBILE_HTML = """<!doctype html>
   .who { font-size:11px; font-weight:700; color:#94a3b8; }
 </style>
 </head><body>
-  <h1>WALCOM Phone Remote</h1>
+  <h1>WALCOM Phone Remote <a href="/admin" style="float:right;font-size:12px;color:#60a5fa;text-decoration:none;">Admin & Care →</a></h1>
   <div id="status">Connected</div>
 
   <div id="confirmBox">
@@ -144,6 +144,91 @@ QUICK_ACTION_COMMANDS: dict[str, tuple[str, dict[str, Any]]] = {
     "undo": ("undo_last_action", {}),
 }
 
+ADMIN_HTML = """<!doctype html>
+<html lang="en"><head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>WALCOM — Admin, ROI & Family Care Console</title>
+<style>
+  body { background:#0b1120; color:#e2e8f0; font-family:system-ui,sans-serif; max-width:920px; margin:0 auto; padding:20px; }
+  .cards { display:grid; grid-template-columns:repeat(auto-fit,minmax(190px,1fr)); gap:12px; margin:14px 0; }
+  .card { background:#111827; border:1px solid #1e293b; border-radius:12px; padding:14px; }
+  .big { font-size:26px; font-weight:700; color:#38bdf8; }
+  select, button { background:#1e293b; color:#f8fafc; border:1px solid #334155; border-radius:8px; padding:8px 12px; font-size:14px; }
+  button.primary { background:#2563eb; border-color:#3b82f6; color:#fff; font-weight:600; cursor:pointer; }
+  table { width:100%; border-collapse:collapse; margin-top:10px; font-size:13px; }
+  th, td { padding:8px; border-bottom:1px solid #1e293b; text-align:left; }
+  th { color:#94a3b8; font-size:12px; }
+</style></head><body>
+  <div style="display:flex;justify-content:space-between;align-items:center">
+    <h1 style="font-size:20px;margin:0">WALCOM — Admin, ROI & Care Console</h1>
+    <a href="/" style="color:#60a5fa;font-size:13px;text-decoration:none">← Phone Remote</a>
+  </div>
+
+  <div class="cards">
+    <div class="card"><div>7-Day Actions</div><div id="mActions" class="big">0</div></div>
+    <div class="card"><div>Time Saved (7d)</div><div id="mSaved" class="big">0 min</div></div>
+    <div class="card"><div>Active Pack</div><div id="mPack" class="big" style="font-size:16px;margin-top:6px">—</div></div>
+  </div>
+
+  <div class="card" style="margin-bottom:14px">
+    <strong>Policy & Vertical Pack Control</strong>
+    <div style="display:flex;flex-wrap:wrap;gap:10px;margin-top:10px;align-items:center">
+      <select id="packSel">
+        <option value="general">General Everyday</option>
+        <option value="accessibility">Accessibility Pack</option>
+        <option value="elder_care">Elder-Care Pack</option>
+        <option value="business">Small Business Pack</option>
+      </select>
+      <label style="font-size:13px"><input type="checkbox" id="lockChk"> Lock Critical Power Actions (Care / School Mode)</label>
+      <button class="primary" onclick="savePolicy()">Apply Policy</button>
+    </div>
+  </div>
+
+  <div class="card" style="margin-bottom:14px">
+    <strong>Elder-Care Wellness Check-Ins</strong>
+    <div id="wellnessList" style="margin-top:8px;font-size:13px;color:#cbd5e1">No check-ins logged yet.</div>
+  </div>
+
+  <div class="card">
+    <strong>Recent Verified Audit Trail</strong>
+    <table><thead><tr><th>Time</th><th>Tool</th><th>Status</th><th>Outcome</th></tr></thead>
+    <tbody id="auditBody"></tbody></table>
+  </div>
+
+<script>
+async function loadAdmin(){
+  const r = await fetch('/api/admin');
+  if(!r.ok) return;
+  const d = await r.json();
+  document.getElementById('mActions').textContent = d.roi.completed_actions;
+  document.getElementById('mSaved').textContent = d.roi.minutes_saved + ' min (' + d.roi.hours_saved + ' h)';
+  document.getElementById('mPack').textContent = d.active_pack;
+  document.getElementById('packSel').value = d.active_pack;
+  document.getElementById('lockChk').checked = !!d.policy_lock_critical;
+  const wl = d.wellness || [];
+  document.getElementById('wellnessList').innerHTML = wl.length
+    ? wl.map(w => `<div>• <b>${w.ts}</b> — ${w.note}</div>`).join('')
+    : 'No check-ins logged yet.';
+  document.getElementById('auditBody').innerHTML = (d.roi.recent_audit || []).slice().reverse().map(a =>
+    `<tr><td>${a.ts.slice(11)}</td><td>${a.tool}</td><td>${a.status}</td><td>${a.message}</td></tr>`
+  ).join('');
+}
+async function savePolicy(){
+  await fetch('/api/policy', {
+    method:'POST',
+    headers:{'Content-Type':'application/json'},
+    body:JSON.stringify({
+      active_pack: document.getElementById('packSel').value,
+      policy_lock_critical: document.getElementById('lockChk').checked
+    })
+  });
+  loadAdmin();
+}
+loadAdmin();
+setInterval(loadAdmin, 4000);
+</script></body></html>
+"""
+
 
 class PhoneDashboardServer:
     def __init__(
@@ -235,6 +320,31 @@ class PhoneDashboardServer:
                 ).encode("utf-8")
                 return 200, {"Content-Type": "application/json; charset=utf-8"}, payload
 
+            if parsed.path == "/api/admin":
+                if not authed:
+                    return 401, {"Content-Type": "application/json"}, b'{"error":"unauthorized"}'
+                from .analytics import compute_roi_metrics
+                from .settings import Settings
+                from .tools.verticals import get_recent_wellness
+
+                s = Settings.load()
+                admin_data = {
+                    "active_pack": s.active_pack,
+                    "preferred_language": s.preferred_language,
+                    "policy_lock_critical": s.policy_lock_critical,
+                    "roi": compute_roi_metrics(7),
+                    "wellness": get_recent_wellness(10),
+                }
+                return (
+                    200,
+                    {"Content-Type": "application/json; charset=utf-8"},
+                    json.dumps(admin_data, ensure_ascii=False).encode("utf-8"),
+                )
+
+            if parsed.path == "/admin":
+                markup = ADMIN_HTML if authed else PIN_LOGIN_HTML
+                return 200, {"Content-Type": "text/html; charset=utf-8"}, markup.encode("utf-8")
+
             markup = MOBILE_HTML if authed else PIN_LOGIN_HTML
             return 200, {"Content-Type": "text/html; charset=utf-8"}, markup.encode("utf-8")
 
@@ -277,6 +387,25 @@ class PhoneDashboardServer:
 
         if path == "/api/confirm":
             self.on_confirm_answer(bool(data.get("approved")))
+            return 200, {"Content-Type": "application/json"}, b'{"ok":true}'
+
+        if path == "/api/policy":
+            from .packs import PACKS
+            from .settings import Settings
+            from .tools.verticals import _PACK_LISTENER
+
+            s = Settings.load()
+            pk = str(data.get("active_pack") or s.active_pack).lower()
+            if pk in PACKS:
+                s.active_pack = pk
+            if "policy_lock_critical" in data:
+                s.policy_lock_critical = bool(data["policy_lock_critical"])
+            s.save()
+            if _PACK_LISTENER:
+                try:
+                    _PACK_LISTENER(s.active_pack)
+                except Exception:
+                    pass
             return 200, {"Content-Type": "application/json"}, b'{"ok":true}'
 
         return 404, {"Content-Type": "application/json"}, b'{"error":"not found"}'

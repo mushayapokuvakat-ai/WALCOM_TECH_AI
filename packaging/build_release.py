@@ -1,4 +1,4 @@
-"""One-command standalone .exe & Windows Setup builder for WALCOM.
+r"""One-command standalone .exe & Windows Setup builder for WALCOM.
 
 Usage:
     .\.venv\Scripts\python.exe packaging\build_release.py
@@ -14,6 +14,8 @@ from pathlib import Path
 
 HERE = Path(__file__).resolve().parent
 ROOT = HERE.parent
+if str(ROOT) not in sys.path:
+    sys.path.insert(0, str(ROOT))
 
 
 def generate_icon(dest: Path) -> None:
@@ -68,17 +70,25 @@ def main() -> int:
     exe_path = ROOT / "dist" / "WALCOM" / "WALCOM.exe"
     print(f"   Built standalone app: {exe_path}")
 
+    from walcom import __version__
+
+    zip_base = ROOT / "dist" / f"WALCOM-Windows-x64-v{__version__}"
+    print(f"4/5 Creating customer-ready portable archive {zip_base.name}.zip...")
+    zip_file = Path(shutil.make_archive(str(zip_base), "zip", root_dir=str(ROOT / "dist"), base_dir="WALCOM"))
+    zip_digest = sha256_of(zip_file)
+    (zip_file.with_suffix(".zip.sha256")).write_text(f"{zip_digest}  {zip_file.name}\n", encoding="utf-8")
+    print(f"   Portable customer package ready: {zip_file} (SHA-256: {zip_digest[:16]}...)")
+
     iscc = shutil.which("ISCC") or r"C:\Program Files (x86)\Inno Setup 6\ISCC.exe"
     if Path(iscc).exists():
-        print("4/4 Compiling one-click installer with Inno Setup...")
+        print("5/5 Compiling one-click installer with Inno Setup...")
         subprocess.run([iscc, str(HERE / "installer.iss")], cwd=str(HERE), check=True)
         for setup_exe in (ROOT / "dist").glob("WALCOM-Setup-*.exe"):
             digest = sha256_of(setup_exe)
             (setup_exe.with_suffix(".exe.sha256")).write_text(f"{digest}  {setup_exe.name}\n", encoding="utf-8")
             print(f"   Built installer: {setup_exe} (SHA-256: {digest[:16]}...)")
     else:
-        print("4/4 Inno Setup (ISCC.exe) not installed — standalone dist\\WALCOM\\WALCOM.exe is ready.")
-        print("    Install Inno Setup 6 (https://jrsoftware.org/isinfo.php) to wrap it into WALCOM-Setup.exe.")
+        print("5/5 Inno Setup (ISCC.exe) not installed — standalone WALCOM.exe and .zip are ready to share.")
     return 0
 
 

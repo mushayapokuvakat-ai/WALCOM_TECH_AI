@@ -24,6 +24,7 @@ from ..engine.ollama_client import (
     RECOMMENDED_CPU_MODEL,
     probe_local_llm,
 )
+from ..packs import LANGUAGES, PACKS
 from ..startup import set_autostart
 from ..settings import (
     DEFAULT_MODEL,
@@ -76,6 +77,21 @@ class SettingsDialog(QDialog):
         form = QFormLayout()
         form.setLabelAlignment(Qt.AlignmentFlag.AlignRight)
         form.setSpacing(9)
+
+        # Vertical Pack & Language
+        self.pack_combo = QComboBox()
+        for pk_code, pk_meta in PACKS.items():
+            self.pack_combo.addItem(pk_meta["title"], pk_code)
+        p_idx = next((i for i, k in enumerate(PACKS) if k == settings.active_pack), 0)
+        self.pack_combo.setCurrentIndex(p_idx)
+        form.addRow("Experience Pack:", self.pack_combo)
+
+        self.lang_combo = QComboBox()
+        for l_code, l_label in LANGUAGES:
+            self.lang_combo.addItem(l_label, l_code)
+        l_idx = next((i for i, (c, _) in enumerate(LANGUAGES) if c == settings.preferred_language), 0)
+        self.lang_combo.setCurrentIndex(l_idx)
+        form.addRow("Language:", self.lang_combo)
 
         # Engine Mode
         self.engine_combo = QComboBox()
@@ -237,6 +253,10 @@ class SettingsDialog(QDialog):
         self.crash_chk.setChecked(settings.crash_reports_opt_in)
         root.addWidget(self.crash_chk)
 
+        self.policy_chk = QCheckBox("Care / School Safety Lock: block PC shutdown, restart, and sign-out")
+        self.policy_chk.setChecked(settings.policy_lock_critical)
+        root.addWidget(self.policy_chk)
+
         buttons = QDialogButtonBox(
             QDialogButtonBox.StandardButton.Save | QDialogButtonBox.StandardButton.Cancel
         )
@@ -291,6 +311,8 @@ class SettingsDialog(QDialog):
 
     def _save_and_accept(self) -> None:
         s = self.settings
+        s.active_pack = str(self.pack_combo.currentData() or "general")
+        s.preferred_language = str(self.lang_combo.currentData() or "auto")
         s.engine_mode = str(self.engine_combo.currentData() or "hybrid")
         s.set_api_key(self.api_key_edit.text().strip())
         s.assistant_name = self.assistant_edit.text().strip() or "WALCOM"
@@ -311,6 +333,7 @@ class SettingsDialog(QDialog):
         s.start_on_boot = self.boot_chk.isChecked()
         s.minimize_to_tray = self.tray_chk.isChecked()
         s.crash_reports_opt_in = self.crash_chk.isChecked()
+        s.policy_lock_critical = self.policy_chk.isChecked()
         s.save()
         set_autostart(s.start_on_boot)
         self.accept()

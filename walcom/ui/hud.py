@@ -36,6 +36,7 @@ from ..safety import ConfirmRequest, Gate
 from ..settings import Settings
 from ..tools.base import Risk, load_all_tools
 from ..tools.grid import GRID
+from ..tools.verticals import set_pack_listener
 from .companion_panels import CompanionHubDialog
 from .mouse_grid import MouseGridOverlay
 from .phone_dialog import PhoneCompanionDialog
@@ -146,6 +147,23 @@ QCheckBox {
 }
 """
 
+HIGH_CONTRAST_STYLESHEET = STYLESHEET + """
+QMainWindow, QDialog, #headerBar, #bottomBar {
+    background-color: #000000;
+    color: #ffffff;
+    font-size: 15px;
+    font-weight: 600;
+}
+QLabel { color: #fef08a; font-size: 15px; }
+QLineEdit, QComboBox, QPushButton {
+    background-color: #000000;
+    color: #ffffff;
+    border: 2px solid #facc15;
+    font-size: 15px;
+    padding: 9px 13px;
+}
+"""
+
 STATE_COLORS = {
     "listening": QColor("#10b981"),     # emerald
     "speaking": QColor("#38bdf8"),      # sky blue
@@ -171,6 +189,7 @@ class _Bridge(QObject):
     companion_changed = Signal()
     remote_cmd = Signal(str)
     remote_confirm = Signal(bool)
+    pack_changed = Signal(str)
 
 
 class PulseOrb(QWidget):
@@ -254,6 +273,8 @@ class WalcomHUD(QMainWindow):
         self._bridge.companion_changed.connect(self._on_companion_changed)
         self._bridge.remote_cmd.connect(self.engine_send_from_remote)
         self._bridge.remote_confirm.connect(self._resolve_confirm)
+        self._bridge.pack_changed.connect(self._apply_pack_ui)
+        set_pack_listener(lambda pk: self._bridge.pack_changed.emit(pk))
 
         load_all_tools()
         self._quick_gate = Gate(
@@ -404,6 +425,24 @@ class WalcomHUD(QMainWindow):
         bwl.addWidget(self.confirm_frame)
         root.addWidget(banner_wrap)
 
+        # 2b. Elder-Care Senior Big-Button Bar (shown automatically in 'elder_care' pack)
+        self.senior_bar = QFrame()
+        sbl = QHBoxLayout(self.senior_bar)
+        sbl.setContentsMargins(12, 6, 12, 4)
+        sbl.setSpacing(6)
+        for lbl, cmd in (
+            ("📖 Read Screen", "Read my active window aloud clearly"),
+            ("🛡 Check Scam", "Check my clipboard or screen for any scam or phishing red flags"),
+            ("💚 Check-In", "Log a wellness check-in saying I am doing well today"),
+            ("🔔 Reminders", "What reminders and events do I have coming up?"),
+        ):
+            b = QPushButton(lbl)
+            b.setMinimumHeight(40)
+            b.clicked.connect(lambda _c=False, c=cmd: self.engine.send_text(c))
+            sbl.addWidget(b)
+        self.senior_bar.setVisible(False)
+        root.addWidget(self.senior_bar)
+
         # 3. Conversation & verified action feed
         self.scroll = QScrollArea()
         self.scroll.setWidgetResizable(True)
@@ -461,6 +500,7 @@ class WalcomHUD(QMainWindow):
 
         root.addWidget(bottom)
         self._refresh_mic_button()
+        self._apply_pack_ui(self.settings.active_pack)
 
     def _apply_window_flags(self, initial: bool = False) -> None:
         flags = Qt.WindowType.Window
@@ -560,6 +600,7 @@ class WalcomHUD(QMainWindow):
         if dlg.exec():
             self.title_lbl.setText(self.settings.assistant_name)
             self.setWindowTitle(f"{self.settings.assistant_name} — Voice PC Control")
+            self._apply_pack_ui(self.settings.active_pack)
             self._apply_window_flags(initial=False)
             if was_running or self.settings.api_key:
                 self.engine.restart()
@@ -722,6 +763,14 @@ class WalcomHUD(QMainWindow):
         if self.settings.speak_confirmations:
             _speak_local_notice(f"Your research report on {task.topic} is ready.")
 
+    def _apply_pack_ui(self, pack: str) -> None:
+        pk = (pack or "general").lower()
+        self.settings.active_pack = pk
+        self.setStyleSheet(HIGH_CONTRAST_STYLESHEET if pk == "accessibility" else STYLESHEET)
+        self.senior_bar.setVisible(pk == "elder_care")
+        if pk == "elder_care" and self.height() < 610:
+            self.resize(max(self.width(), 470), 610)
+
     def engine_send_from_remote(self, txt: str) -> None:
         self.engine.send_text(txt)
 
@@ -799,6 +848,7 @@ class WalcomHUD(QMainWindow):
         ROUTINES.stop()
         ROUTINES.set_handlers(None, None)
         RESEARCH.set_handlers(None, None)
+        set_pack_listener(None)
         GRID.set_listener(None)
         DICTATION.set_listener(None)
         self.phone_server.stop()

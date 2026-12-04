@@ -150,6 +150,7 @@ def load_all_tools() -> dict[str, Tool]:
         routines_tools,
         system,
         uia,
+        verticals,
         vision,
         weather,
         web,

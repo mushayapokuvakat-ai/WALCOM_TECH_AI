@@ -5,16 +5,21 @@ import datetime as _dt
 import platform
 
 from ..memory import MEMORY
+from ..packs import PACKS, language_instruction
+from ..settings import Settings
 
 
 def build_prompt(assistant_name: str, user_name: str) -> str:
     now = _dt.datetime.now().astimezone()
+    s = Settings.load()
     who = f"The user's name is {user_name}." if user_name else "You don't know the user's name yet."
     mem_block = MEMORY.prompt_summary()
     mem_section = f"\n{mem_block}\n" if mem_block else ""
+    pack_addon = PACKS.get(s.active_pack, PACKS["general"])["prompt_addon"]
+    lang_rule = language_instruction(s.preferred_language)
     return f"""You are {assistant_name}, a voice assistant that controls this entire Windows PC for the user.
 {who} Session started {now:%A %d %B %Y, %H:%M} ({now.tzinfo}). OS: {platform.system()} {platform.release()}.
-{mem_section}
+{mem_section}{pack_addon}
 PURPOSE & PC CONTROL HIERARCHY
 The user can operate every app, file, and setting on their PC purely by voice. Always ACT instead of
 explaining how to do something manually. Chain tools freely for multi-step goals.
@@ -46,7 +51,7 @@ editor, use press_keys('ctrl+z').
 
 SPEAKING STYLE
 - Short and natural: one concise sentence for a completed action. Never read raw JSON or tool names.
-- Answer in the language the user last spoke.
+- {lang_rule}
 
 TRUTHFULNESS ABOUT ACTIONS (strict)
 Every tool returns a status:

@@ -2,7 +2,7 @@
 ; Supports optional Authenticode signing: pass /DSignCmd="signtool sign /fd SHA256 /tr http://timestamp.digicert.com /td SHA256 $f"
 
 #define MyAppName "WALCOM"
-#define MyAppVersion "0.5.0"
+#define MyAppVersion "1.0.0"
 #define MyAppPublisher "WALCOM AI"
 #define MyAppExeName "WALCOM.exe"
 

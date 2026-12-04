@@ -52,6 +52,16 @@ class Gate:
             return res.to_dict()
 
         confirmed: bool | None = None
+        if t.risk >= Risk.CRITICAL:
+            from .settings import Settings
+
+            if Settings.load().policy_lock_critical:
+                res = failed(
+                    f"'{name}' is locked by the active Policy Profile (Care/School safety lock)."
+                )
+                self._audit(name, clean, res, t0, confirmed=False)
+                return res.to_dict()
+
         if t.risk > Risk.SAFE:
             prompt = t.confirmation_text(clean)
             try:

@@ -324,7 +324,9 @@ class LocalTTS:
                 # SAFT22kHz16BitMono = 22
                 stream.Format.Type = 22
                 voice.AudioOutputStream = stream
-                voice.Rate = 1
+                from ..settings import Settings
+
+                voice.Rate = int(Settings.load().speech_rate)
                 voice.Speak(sentence)
                 raw_variant = stream.GetData()
                 pcm_22k = bytes(raw_variant) if raw_variant else b""

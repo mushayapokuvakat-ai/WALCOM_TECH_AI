@@ -102,6 +102,15 @@ INTENT_BOOSTS: list[tuple[tuple[str, ...], tuple[str, ...]]] = [
         ("research", "report", "investigate", "compare"),
         ("start_deep_research", "get_research_status", "cancel_research_task"),
     ),
+    (
+        ("scam", "phishing", "suspicious", "fraud", "wellness", "check in", "read window", "screen reader"),
+        ("check_for_scam", "log_wellness_checkin", "read_active_window", "set_speech_speed"),
+    ),
+    (
+        ("client", "crm", "lead", "followup", "follow up", "invoice", "quote", "roi", "hours saved", "pack", "language"),
+        ("add_client_contact", "log_client_note", "list_client_followups", "generate_invoice",
+         "get_roi_summary", "switch_vertical_pack", "set_language_preference"),
+    ),
 ]
 
 

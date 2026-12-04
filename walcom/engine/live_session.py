@@ -41,7 +41,7 @@ def _speak_local_notice(text: str) -> None:
             pythoncom.CoInitialize()
             try:
                 voice = win32com.client.Dispatch("SAPI.SpVoice")
-                voice.Rate = 1
+                voice.Rate = int(Settings.load().speech_rate)
                 voice.Speak(text)
             finally:
                 pythoncom.CoUninitialize()
