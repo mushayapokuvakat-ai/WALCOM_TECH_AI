@@ -136,10 +136,13 @@ def coerce_args(t: Tool, args: dict) -> dict:
 
 def load_all_tools() -> dict[str, Tool]:
     """Import every tool module so their @tool decorators register."""
-    from .. import dictation  # noqa: F401
+    from .. import briefing, dictation  # noqa: F401
     from . import (  # noqa: F401
         apps,
+        browser_media,
         comms,
+        email_tools,
+        enterprise,
         files,
         grid,
         keyboard,
@@ -149,6 +152,7 @@ def load_all_tools() -> dict[str, Tool]:
         research_tools,
         routines_tools,
         system,
+        tutor_tools,
         uia,
         verticals,
         vision,

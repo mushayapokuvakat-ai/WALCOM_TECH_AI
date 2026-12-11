@@ -1,56 +1,40 @@
-# 🎙️ WALCOM TECH AI (`v1.0.0`)
-### Voice Control for Your Entire Windows PC — Online, Offline, Accessible & Enterprise-Ready
+# WALCOM TECH AI (`v2.0.0`)
+### Voice & Gesture Control for Your Entire Windows PC — Online, Offline, Educational & Enterprise-Ready
 
-**WALCOM** is a clean-room, commercial-ready real-time voice AI desktop assistant for Windows 10/11. Built from the ground up, WALCOM lets anyone operate their **entire computer by voice** — apps, UI buttons, forms, mouse, continuous dictation, files, system settings, messaging, and code-verified research — with **automatic offline failover** and **strict human-in-the-loop safety**.
+**WALCOM** (`WALCOM TECH AI™`) is a clean-room, commercial-ready real-time voice and touchless-gesture AI desktop system for Windows 10/11. Designed with a pure **White-on-Black (`#000000` / `#FFFFFF`) 60-FPS Live Gesture Core** (zero visual clutter, zero icons/emojis), WALCOM lets anyone control their entire PC, learn from uploaded study documents in real time, manage opt-in email workflows, author Word & Excel reports, and control their laptop online from anywhere.
 
 ---
 
-## ✨ Key Highlights
+## What's New in `v2.0.0`
 
-| Capability | What WALCOM Does |
+| Feature | What WALCOM `v2.0.0` Does |
 |---|---|
-| 🧠 **Hybrid Cloud + Offline Brain** | Uses **Gemini Live** (`google-genai`) for ~0.4 s real-time voice when online, and **automatically fails over** to 100% local CPU speech (`faster-whisper` + `local_reflex` / `Ollama` + neural `piper-tts` / Windows SAPI) if Wi-Fi or cloud quota drops — reconnecting automatically when internet returns. |
-| 💤 **Local `"Hey WALCOM"` Wake Word** | Sleeps after 2 minutes of silence; **zero audio leaves your PC while sleeping**. Supports one-breath wake + command (*"Hey WALCOM, open Calculator"*). |
-| 🖱️ **UI Automation ("Click by Name")** | Reads Windows' native `IUIAutomation` accessibility tree (`UIAutomationCore.dll`) to click buttons, links, tabs, menus, checkboxes, and fill search/form fields in any app by spoken name (`click_element`, `set_element_text`). |
-| 🔢 **Voice Mouse Grid (`1–36` + Zoom)** | Click-through translucent 6×6 numbered overlay (`show_mouse_grid`, `zoom_mouse_grid`, `click_mouse_grid`) for canvases, web apps, or legacy software without accessible labels. |
-| ✍️ **Hands-Free Dictation Mode** | Continuous speech-to-text straight into Word, Notepad, Gmail, WhatsApp, or VS Code with spoken punctuation and editing commands (*"new line"*, *"new paragraph"*, *"delete that"*, *"select all"*, *"save file"*, *"stop dictation"*). |
-| 👁️ **Screen Reading & Vision** | `read_active_window` (100% offline UIA screen-reader narration) and `describe_screen` (Gemini Vision analysis of dialogs, charts, and layouts). |
-| 📂 **File Control & Reversible Undo** | Search, read, write, copy, move/rename, and safely trash files/folders — plus `undo_last_action` (*"undo that"*) to reverse file moves, edits, deletions, generated invoices, and Windows theme changes. |
-| 🛡️ **Verified Outcomes & Safety Gate** | Every tool reports `done` (verified on OS), `unverified` (sent, cannot read back), `failed`, or `ask`. Sensitive & critical actions (`delete_file`, `send_whatsapp_message`, `disable_wireless`, `shutdown_pc`) require **human confirmation** (spoken phrase/code word, HUD click, or Phone click) and write to `audit.jsonl`. |
-| 🔐 **DPAPI Encryption & Prompt-Injection Boundary** | API keys, personal memory (`memory.sqlite3`), agenda (`agenda.sqlite3`), and business CRM (`crm.sqlite3`) are encrypted at rest with **Windows DPAPI** tied to your Windows login. External files, emails, clipboard, and web pages are isolated inside `[UNTRUSTED_DATA]` markers. |
-| 📱 **Phone Companion Remote & `/admin` Console** | Pair any smartphone over local Wi-Fi via **QR code or 6-digit PIN** (`HttpOnly; SameSite=Strict` cookies + brute-force lockout) to control your PC remotely, approve safety prompts, view **ROI Hours-Saved Analytics**, and check **Elder-Care Wellness**. |
+| **Pure Monochrome 60-FPS Gesture UI** | High-contrast `#000000` / `#FFFFFF` typographic HUD with a procedural 60-FPS `QPainter` waveform/orbital canvas and optional **local CPU webcam hand-gesture control** (`PALM_HOLD` = Mute/Pause, `SWIPE_RIGHT` / `SWIPE_LEFT` = Next/Previous Study Topic or Media Track). |
+| **Real-Time Student Document Tutor** | Upload any **`.pdf`, `.docx`, `.pptx`, `.txt`, or `.md`** via **`UPLOAD & TEACH`** (or ask by voice). WALCOM extracts every topic into a structured syllabus, teaches each topic aloud step-by-step, answers live interruptions and questions, generates **Practice Quizzes**, and exports **Word (`.docx`) Revision Notes**. |
+| **Strict Opt-In Email Reader & Draft Compiler** | **OFF by default** (`email_access_consent = False`). Only when explicitly enabled in **SETTINGS -> BRIEFING & EMAIL**, WALCOM reads unread emails (IMAP/SMTP for Gmail, Outlook/365, Yahoo, `.co.zw` / `.ac.zw` servers + Classic Outlook Desktop MAPI), compiles replies or forwards, asks you for revisions, and sends **only after your confirmation**. |
+| **Direct YouTube Playback & Smart Screen Click** | `play_youtube` resolves direct `watch?v=` stream IDs so songs and lectures start playing immediately (*"Play Jah Prayzah on YouTube"*). `click_on_screen` wakes Chrome/Edge DOM accessibility (`WM_GETOBJECT`) and falls back to **Gemini Vision `0..1000` pixel coordinates** for thumbnails and unlabeled web elements. |
+| **Startup & Laptop-Wake Executive Briefing** | Optional startup + Windows lid-open wake (`WM_POWERBROADCAST`) briefing covering **Education, Agriculture, Finance, Technology, and Mining** in **Zimbabwe and beyond**, paired with an unread email digest (when opted in). |
+| **Anywhere Online Remote + Word Studio** | Pair over **Local Wi-Fi (QR / 6-digit PIN)**, open an **Encrypted Internet HTTPS Tunnel** (`cloudflared`), or link a private **Telegram Bot** to talk to WALCOM online from anywhere, author **Microsoft Word (`.docx`)** files remotely, and review/edit/send staged email drafts. |
+| **Enterprise & Institutional Suite** | **Word (`.docx`) Studio** (`write_word_document` with headings, lists, tables & undo), **Corporate Meeting Minutes Generator** (`create_meeting_minutes`), **Excel (`.xlsx`) & CSV Data Analyst** (`analyze_spreadsheet`), **Company Folder SOP Cited Q&A** (`ask_company_knowledge_base`), and **Guided Learning / School Anti-Cheating Mode**. |
 
 ---
 
-## 🎯 Built-In Experience Packs (Phase 6)
+## Core Platform Capabilities
 
-Switch packs anytime in **⚙ Settings**, on the **`/admin` Web Console**, or by voice (*"Switch to Elder-Care mode"*):
-
-1. **⚡ General Everyday Pack** — Balanced modern dark HUD for daily PC control, dictation, files, reminders, weather, calendar, email, WhatsApp, and cited background research.
-2. **♿ Accessibility Pack (Blind / Low-Vision / Motor)** — WCAG AAA pure-black/high-contrast large-print HUD theme, linear screen-reader harmony (NVDA / JAWS / Windows Narrator friendly), adjustable speech rate, and offline `read_active_window` narration.
-3. **👵 Elder-Care & Independent Living Pack** — Simplified **Big-Button Senior Bar** (*Read Screen*, *Check Scam*, *Check-In*, *Reminders*), deterministic **Scam & Phishing Guardian** (`check_for_scam` catches OTP harvesting, gift-card/crypto demands, AnyDesk lures, and suspicious links), and Family Care Wellness logs.
-4. **💼 Small Business & Freelancer Pack** — DPAPI-encrypted local **Voice CRM** (`add_client_contact`, `log_client_note`, `list_client_followups`), print-ready **HTML Invoice & Quote Generator** (`generate_invoice` with VAT/tax calculation), and **Time-Saved ROI Analytics** (`get_roi_summary`).
-
-### 🌍 Multilingual & South African Language Support
-Supports automatic spoken-language matching plus explicit preference for **English**, **isiZulu**, **isiXhosa**, **Afrikaans**, **Sesotho**, **Setswana**, **Sepedi**, **Kiswahili**, **French**, **Portuguese**, **Spanish**, and **Arabic**.
+- **Hybrid Cloud + Automatic Offline Brain**: Uses **Gemini Live** (`google-genai`) for ~0.4 s real-time voice when online, and automatically fails over to 100% local CPU speech (`faster-whisper` + `local_reflex` / `Ollama` + neural `piper-tts` / Windows SAPI) if Wi-Fi drops.
+- **Local `"Hey WALCOM"` Wake Word**: Auto-sleeps after 2 minutes of silence; zero audio leaves the PC while sleeping.
+- **UI Automation + Numbered `1–36` Voice Mouse Grid + Continuous Dictation**: Click buttons/links by name (`click_element`), overlay a translucent 6x6 zoomable grid (`show_mouse_grid`), or dictate hands-free into any application (`set_dictation_mode`).
+- **Reversible Undo & Human-Confirmed Safety Gate**: Say *"undo that"* (`undo_last_action`) to reverse file, Word document, invoice, or Windows theme changes. Sensitive/critical actions require explicit human confirmation and log to `audit.jsonl`.
+- **Windows DPAPI Encryption & `[UNTRUSTED_DATA]` Boundary**: Credentials, personal memory (`memory.sqlite3`), agenda (`agenda.sqlite3`), and CRM (`crm.sqlite3`) are encrypted at rest via Windows DPAPI.
+- **4 Experience Packs & 12+ Languages**: Switch between **General**, **Accessibility (WCAG AAA)**, **Elder-Care (with Scam & Phishing Guardian)**, and **Small Business & Enterprise**, with support for English, isiZulu, isiXhosa, Afrikaans, Sesotho, Setswana, Sepedi, Kiswahili, French, Portuguese, Spanish, and Arabic.
 
 ---
 
-## 🔬 Deep Research That Verifies Quotes in Code
+## Quick Start
 
-Say *"Research solar battery pricing in South Africa for 3 minutes"* and keep talking while WALCOM's isolated background research engine works:
-- **Zero memory or tool access** inside the research worker (immune to web prompt-injection exfiltration).
-- **SSRF-guarded fetcher** validates DNS IPs before connecting and across every redirect (blocking loopback, RFC1918 LAN, and `169.254.169.254` metadata endpoints).
-- **Code-enforced quote verification**: every extracted quote is checked *verbatim in Python code* against the saved page text before being cited as `[1]`, `[2]`, etc., producing an auditable Markdown report in `%APPDATA%\WALCOM\reports\`.
-
----
-
-## 🚀 Quick Start
-
-### Option A — Customer Standalone App (No Python Needed)
-1. Unzip `WALCOM-Windows-x64-v1.0.0.zip` (or run `WALCOM-Setup-1.0.0.exe`).
-2. Double-click **`WALCOM.exe`**.
-3. Follow the **3-Step Welcome Wizard**: enter your name & city, paste a free [Gemini API key](https://aistudio.google.com/apikey), and verify your mic with the live green **Test Microphone** meter.
+### Option A — Customer Windows Installer (No Python or Setup Key Required)
+1. Run **`WALCOM-Setup-2.0.0.exe`** (or unzip `WALCOM-Windows-x64-v2.0.0.zip` and run `WALCOM.exe`).
+2. Complete the 3-step monochrome welcome check (name, microphone test, startup/briefing preference) and start speaking immediately.
 
 ### Option B — Run from Source (Developers)
 Requirements: **Windows 10/11 (64-bit)** and **Python 3.11–3.14**.
@@ -64,66 +48,53 @@ python -m venv .venv
 ```
 
 ### Optional: Full Conversational Offline LLM (16 GB RAM CPU-Only Friendly)
-Direct offline commands (*open app*, *volume*, *window snap*, *mouse grid*, *dictation*, *dark mode*, *undo*) already work offline out of the box via WALCOM's built-in **Local Reflex** engine. To unlock full multi-step reasoning and Q&A while offline:
 ```powershell
 winget install Ollama.Ollama
 ollama pull qwen2.5:3b
 ```
-Then open **⚙ Settings → Test Brain** (and optionally click **Download Neural Voice** for neural Piper TTS).
 
 ---
 
-## 📦 Building `WALCOM.exe` & Distributable Package
+## Building `WALCOM-Setup-2.0.0.exe`
 
 ```powershell
 .\.venv\Scripts\python.exe packaging\build_release.py
 ```
-This runs the 42-test automated suite, generates `packaging\walcom.ico`, compiles `dist\WALCOM\WALCOM.exe` via PyInstaller, creates `dist\WALCOM-Windows-x64-v1.0.0.zip` (+ `.sha256` checksum), and builds `dist\WALCOM-Setup-1.0.0.exe` if [Inno Setup 6](https://jrsoftware.org/isinfo.php) is installed.
+Runs the full `pytest` suite, generates the monochrome `packaging\walcom.ico`, compiles `dist\WALCOM\WALCOM.exe` via PyInstaller, archives `dist\WALCOM-Windows-x64-v2.0.0.zip` (+ `.sha256`), and builds `dist\WALCOM-Setup-2.0.0.exe` via Inno Setup.
 
 ---
 
-## 🧩 Extending WALCOM with Single-File Plugins
-
-Copy `plugins/_template.py` to `plugins/my_skill.py` (or `%APPDATA%\WALCOM\plugins\my_skill.py`):
-
-```python
-from walcom.plugins import plugin_tool
-from walcom.tools.base import Risk, done
-
-@plugin_tool("my_custom_action", "Describe when WALCOM should call this tool.", risk=Risk.SAFE)
-def my_custom_action():
-    return done("Verified action completed!")
-```
-
----
-
-## 🧪 Automated Test Suite
+## Automated Test Suite
 
 ```powershell
 .\.venv\Scripts\python.exe -m pytest -v
 ```
-Covers DPAPI secret/DB encryption, Gemini Live & OpenAI tool-schema validation across all **84+ tools**, safety gate & policy lock enforcement, reversible undo chains, UIA matching, mouse grid math, dictation commands, CPU tool budgeting, wake-word homophones, SSRF blocking, code quote verification, scam detection, CRM/invoicing, QR/PIN session security, and offscreen Qt UI rendering.
 
 ---
 
-## 📂 Project Structure
+## Project Structure
 
 ```text
 WALCOM_TECH_AI/
 ├── main.py                     # Desktop entry point (DPI awareness, crash hooks, onboarding, HUD)
 ├── run.bat                     # One-click developer launcher
-├── requirements.txt            # Runtime dependencies (all commercial-friendly licences)
-├── DOCS.md                     # Architecture, Phone Remote, Setup & Offline Brain guide
+├── requirements.txt            # Commercial-friendly runtime dependencies
+├── DOCS.md                     # Architecture, Remote Tunnel, Tutor, Email & Setup guide
 ├── walcom/
 │   ├── engine/                 # HybridEngine, Gemini Live, OfflineEngine, Whisper/Piper, Ollama, Wake Word
-│   ├── tools/                  # 84+ verified PC, UIA, Grid, Vision, File, Media, Settings, Companion & Vertical tools
-│   ├── ui/                     # PySide6 Command HUD, Onboarding, Settings, Companion Hub, Mouse Grid, QR Remote
+│   ├── tools/                  # 98+ verified OS, Browser/YouTube, Tutor, Opt-In Email, Word/Excel/SOP & Vertical tools
+│   ├── ui/                     # Pure White-on-Black 60-FPS Gesture HUD, Settings, Hub, Onboarding, Grid, QR/Tunnel
+│   ├── tutor.py                # PDF / DOCX / PPTX / TXT syllabus parser & interactive tutor state machine
+│   ├── email_client.py         # Strict opt-in IMAP/SMTP + Outlook MAPI client & staged draft state machine
+│   ├── briefing.py             # Zimbabwe & Global 5-sector RSS/news + opt-in email executive briefing
+│   ├── tunnel.py               # Encrypted Anywhere HTTPS Tunnel (cloudflared) & Private Telegram Bridge
+│   ├── gestures.py             # Local CPU OpenCV touchless hand-gesture detector
+│   ├── remote.py               # Zero-emoji monochrome Web Remote + Word/Email Studio + /admin Console
 │   ├── safety.py               # Risk levels, spoken/button confirmations & JSONL audit log
-│   ├── undo.py                 # Reversible file & registry ledger
+│   ├── undo.py                 # Reversible file, Word doc & registry ledger
 │   ├── memory.py               # DPAPI-encrypted SQLite long-term memory
 │   ├── routines.py             # Smart reminders, recurring schedules & Quiet Hours
 │   ├── research.py             # Isolated SSRF-safe Deep Research + code quote verification
-│   ├── remote.py               # Authenticated LAN Phone Remote + /admin ROI & Care Console
 │   ├── plugins.py              # Fault-isolated single-file plugin loader
 │   ├── analytics.py            # Time-saved & ROI calculator
 │   ├── packs.py                # Accessibility, Elder-Care, Business & Multilingual definitions
@@ -132,5 +103,5 @@ WALCOM_TECH_AI/
 │   └── updater.py              # Semver GitHub release checker & SHA-256 verifier
 ├── plugins/                    # Drop-in plugins (_template.py, pomodoro_focus.py)
 ├── packaging/                  # PyInstaller spec, Inno Setup script & build_release.py
-└── tests/                      # 42 automated tests across Phases 1–6
+└── tests/                      # Automated test suite across Phases 1–7 (v2.0.0)
 ```

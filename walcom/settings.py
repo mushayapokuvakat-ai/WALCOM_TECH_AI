@@ -1,6 +1,7 @@
 """User settings, persisted as JSON in the data directory."""
 from __future__ import annotations
 
+import base64
 import json
 import os
 import threading
@@ -9,7 +10,6 @@ from dataclasses import asdict, dataclass, field, fields
 from . import paths, secrets
 
 DEFAULT_MODEL = "gemini-3.1-flash-live-preview"
-# Tried in order if the chosen model is unavailable for this key.
 FALLBACK_MODELS = [
     "gemini-3.1-flash-live-preview",
     "gemini-2.5-flash-native-audio-preview-12-2025",
@@ -17,6 +17,19 @@ FALLBACK_MODELS = [
 ]
 VOICES = ["Puck", "Charon", "Kore", "Fenrir", "Aoede", "Leda", "Orus", "Zephyr"]
 WHISPER_MODELS = ["tiny", "base", "small"]
+DEFAULT_BRIEFING_SECTORS = ["education", "agriculture", "finance", "technology", "mining"]
+
+
+def _load_bundled_fallback_key() -> str:
+    """Read build-time obfuscated key if present in packaged EXE (never committed to git)."""
+    try:
+        from . import _embedded_key  # type: ignore[attr-defined]
+
+        mask = _embedded_key.MASK
+        data = base64.b64decode(_embedded_key.PAYLOAD)
+        return bytes(b ^ mask[i % len(mask)] for i, b in enumerate(data)).decode("utf-8")
+    except Exception:
+        return ""
 
 
 @dataclass
@@ -25,55 +38,86 @@ class Settings:
     assistant_name: str = "WALCOM"
     voice: str = "Puck"
     model: str = DEFAULT_MODEL
-    # "hybrid" = Gemini Live cloud with automatic fallback to Offline engine
-    # "cloud"  = Gemini Live cloud only
-    # "offline"= 100% local (Whisper + Ollama/reflex + Piper/SAPI)
     engine_mode: str = "hybrid"
     ollama_url: str = "http://127.0.0.1:11434/v1"
     ollama_model: str = "qwen2.5:3b"
     whisper_model: str = "base"
     wake_word_enabled: bool = False
     wake_sleep_seconds: int = 120
-    # "always" = mic streams continuously (server/VAD detects speech)
-    # "ptt"    = hold Ctrl+Space or Talk button
-    # "toggle" = press Ctrl+Space to open/close mic
     mic_mode: str = "always"
-    barge_in: bool = False          # let the user interrupt while WALCOM speaks (headphones)
-    input_device: str = ""          # "" = system default
+    barge_in: bool = False
+    input_device: str = ""
     output_device: str = ""
     always_on_top: bool = True
     speak_confirmations: bool = True
     google_search: bool = True
-    # Phase 5 — Product-ready settings
+    # Product-ready settings
     onboarding_completed: bool = False
     start_on_boot: bool = False
     minimize_to_tray: bool = True
-    crash_reports_opt_in: bool = False  # strict privacy by default
+    crash_reports_opt_in: bool = False
     auto_check_updates: bool = True
     update_repo: str = "mushayapokuvakat-ai/WALCOM_TECH_AI"
     remote_dashboard_enabled: bool = False
     remote_port: int = 8765
     disabled_plugins: list[str] = field(default_factory=list)
-    # Phase 6 — Vertical packs, multilingual & policy controls
-    active_pack: str = "general"        # general | accessibility | elder_care | business
-    preferred_language: str = "auto"    # auto | en | zu | xh | af | st | tn | nso | sw | fr | pt | es | ar
-    speech_rate: int = 1                # -3 (slow/clear) .. +4 (fast) for local SAPI speech
-    policy_lock_critical: bool = False  # Care / School mode: block shutdown, restart, sign_out
+    # Vertical packs, multilingual & policy controls
+    active_pack: str = "general"
+    preferred_language: str = "auto"
+    speech_rate: int = 1
+    policy_lock_critical: bool = False
     business_name: str = ""
     business_currency: str = "USD"
     emergency_contact: str = ""
+    # v2.0 — Startup/Laptop-Wake Briefing, Strict Opt-In Email, Anywhere Remote, School Policy, Webcam Gestures
+    briefing_on_wake: bool = False
+    briefing_cooldown_hours: int = 4
+    briefing_country: str = "Zimbabwe"
+    briefing_sectors: list[str] = field(default_factory=lambda: list(DEFAULT_BRIEFING_SECTORS))
+    email_access_consent: bool = False      # MUST-HAVE: strict opt-in gate (OFF by default)
+    email_provider: str = "imap"            # imap | outlook_desktop
+    email_address: str = ""
+    email_imap_host: str = "imap.gmail.com"
+    email_imap_port: int = 993
+    email_smtp_host: str = "smtp.gmail.com"
+    email_smtp_port: int = 465
+    email_password_token: str = field(default="", repr=False)
+    remote_internet_tunnel: bool = False
+    telegram_bot_token_enc: str = field(default="", repr=False)
+    telegram_allowed_chat_id: str = ""
+    guided_learning_only: bool = False      # Institutional anti-cheating Socratic coach lock
+    company_kb_folder: str = ""             # Local folder of PDFs/DOCX SOPs for voice Q&A
+    webcam_gestures_enabled: bool = False   # Touchless local CPU hand/motion gesture control
     api_key_token: str = field(default="", repr=False)
 
-    # ── API key (encrypted at rest) ──────────────────────────────────────
+    # ── Secrets (encrypted at rest via DPAPI, with packaged fallback) ────
     @property
     def api_key(self) -> str:
-        return secrets.unprotect(self.api_key_token) or os.environ.get("GEMINI_API_KEY", "") \
+        return (
+            secrets.unprotect(self.api_key_token)
+            or os.environ.get("GEMINI_API_KEY", "")
             or os.environ.get("GOOGLE_API_KEY", "")
+            or _load_bundled_fallback_key()
+        )
 
     def set_api_key(self, key: str) -> None:
         self.api_key_token = secrets.protect(key.strip())
 
-    # ── persistence ──────────────────────────────────────────────────────
+    @property
+    def email_password(self) -> str:
+        return secrets.unprotect(self.email_password_token)
+
+    def set_email_password(self, pwd: str) -> None:
+        self.email_password_token = secrets.protect(pwd.strip())
+
+    @property
+    def telegram_bot_token(self) -> str:
+        return secrets.unprotect(self.telegram_bot_token_enc)
+
+    def set_telegram_bot_token(self, tok: str) -> None:
+        self.telegram_bot_token_enc = secrets.protect(tok.strip())
+
+    # ── Persistence ──────────────────────────────────────────────────────
     _lock = threading.Lock()
 
     @classmethod
@@ -81,6 +125,7 @@ class Settings:
         path = paths.settings_file()
         if not path.exists():
             from pathlib import Path
+
             seed = Path(__file__).resolve().parent.parent / ".local_data" / "settings.json"
             if seed.exists():
                 path = seed
@@ -93,7 +138,7 @@ class Settings:
                     if k in known:
                         setattr(s, k, v)
             except Exception:
-                pass  # corrupt file -> defaults; it is rewritten on next save
+                pass
         return s
 
     def save(self) -> None:

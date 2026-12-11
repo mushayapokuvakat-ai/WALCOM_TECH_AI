@@ -11,15 +11,24 @@ datas = [
     (str(ROOT / "plugins"), "plugins"),
     *collect_data_files("faster_whisper"),
     *collect_data_files("piper_tts"),
+    *collect_data_files("docx"),
+    *collect_data_files("pptx"),
 ]
 
 hiddenimports = [
     *collect_submodules("walcom"),
     *collect_submodules("google.genai"),
+    "pypdf",
+    "docx",
+    "pptx",
+    "openpyxl",
+    "cv2",
     "win32crypt",
     "win32clipboard",
     "win32gui",
     "win32process",
+    "win32com",
+    "win32com.client",
     "pythoncom",
     "comtypes.stream",
 ]

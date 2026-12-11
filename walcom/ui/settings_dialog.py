@@ -1,4 +1,4 @@
-"""Settings dialog for WALCOM (Cloud, Hybrid, Offline & Wake Word)."""
+"""Settings dialog for WALCOM v2.0 (Pure Monochrome White-on-Black, Zero Icons/Emojis)."""
 from __future__ import annotations
 
 import threading
@@ -9,14 +9,20 @@ from PySide6.QtWidgets import (
     QComboBox,
     QDialog,
     QDialogButtonBox,
+    QFileDialog,
     QFormLayout,
     QHBoxLayout,
     QLabel,
     QLineEdit,
     QPushButton,
+    QSpinBox,
+    QTabWidget,
     QVBoxLayout,
+    QWidget,
 )
 
+from .. import secrets
+from ..email_client import infer_mail_servers
 from ..engine.audio_io import list_devices
 from ..engine.local_speech import download_piper_voice, find_cached_piper_voice
 from ..engine.ollama_client import (
@@ -25,25 +31,31 @@ from ..engine.ollama_client import (
     probe_local_llm,
 )
 from ..packs import LANGUAGES, PACKS
-from ..startup import set_autostart
 from ..settings import (
+    DEFAULT_BRIEFING_SECTORS,
     DEFAULT_MODEL,
     FALLBACK_MODELS,
     VOICES,
     WHISPER_MODELS,
     Settings,
 )
+from ..startup import set_autostart
 
 ENGINE_MODES = [
-    ("hybrid", "Hybrid: Gemini Cloud + Automatic Offline Fallback (Recommended)"),
-    ("cloud", "Cloud only (Gemini Live)"),
-    ("offline", "Offline only (100% Local — Whisper + Ollama + Piper/SAPI)"),
+    ("hybrid", "HYBRID: CLOUD + AUTOMATIC OFFLINE FALLBACK"),
+    ("cloud", "CLOUD ONLY (GEMINI LIVE)"),
+    ("offline", "OFFLINE ONLY (100% LOCAL — WHISPER + OLLAMA)"),
 ]
 
 MIC_MODES = [
-    ("always", "Always listening (Ctrl+Space mutes/unmutes)"),
-    ("ptt", "Push-to-talk (hold Ctrl+Space or Talk button)"),
-    ("toggle", "Toggle (press Ctrl+Space to open/close mic)"),
+    ("always", "ALWAYS LISTENING (CTRL+SPACE MUTES/UNMUTES)"),
+    ("ptt", "PUSH-TO-TALK (HOLD CTRL+SPACE OR TALK BUTTON)"),
+    ("toggle", "TOGGLE (PRESS CTRL+SPACE TO OPEN/CLOSE MIC)"),
+]
+
+EMAIL_PROVIDERS = [
+    ("imap", "IMAP / SMTP (GMAIL, OUTLOOK/365, YAHOO, CORPORATE)"),
+    ("outlook_desktop", "CLASSIC MICROSOFT OUTLOOK DESKTOP (LOCAL MAPI)"),
 ]
 
 CPU_OLLAMA_PRESETS = [
@@ -67,195 +79,19 @@ class SettingsDialog(QDialog):
         self._sig.probe_done.connect(self._on_probe_done)
         self._sig.voice_done.connect(self._on_voice_done)
 
-        self.setWindowTitle("WALCOM — Settings")
-        self.setMinimumWidth(520)
+        self.setWindowTitle("WALCOM — SETTINGS")
+        self.setMinimumWidth(580)
         self.setModal(True)
 
         root = QVBoxLayout(self)
         root.setSpacing(10)
 
-        form = QFormLayout()
-        form.setLabelAlignment(Qt.AlignmentFlag.AlignRight)
-        form.setSpacing(9)
+        self.tabs = QTabWidget()
+        root.addWidget(self.tabs, 1)
 
-        # Vertical Pack & Language
-        self.pack_combo = QComboBox()
-        for pk_code, pk_meta in PACKS.items():
-            self.pack_combo.addItem(pk_meta["title"], pk_code)
-        p_idx = next((i for i, k in enumerate(PACKS) if k == settings.active_pack), 0)
-        self.pack_combo.setCurrentIndex(p_idx)
-        form.addRow("Experience Pack:", self.pack_combo)
-
-        self.lang_combo = QComboBox()
-        for l_code, l_label in LANGUAGES:
-            self.lang_combo.addItem(l_label, l_code)
-        l_idx = next((i for i, (c, _) in enumerate(LANGUAGES) if c == settings.preferred_language), 0)
-        self.lang_combo.setCurrentIndex(l_idx)
-        form.addRow("Language:", self.lang_combo)
-
-        # Engine Mode
-        self.engine_combo = QComboBox()
-        for code, label in ENGINE_MODES:
-            self.engine_combo.addItem(label, code)
-        e_idx = next((i for i, (c, _) in enumerate(ENGINE_MODES) if c == settings.engine_mode), 0)
-        self.engine_combo.setCurrentIndex(e_idx)
-        form.addRow("AI Engine:", self.engine_combo)
-
-        # API Key row
-        key_row = QHBoxLayout()
-        self.api_key_edit = QLineEdit(settings.api_key)
-        self.api_key_edit.setEchoMode(QLineEdit.EchoMode.Password)
-        self.api_key_edit.setPlaceholderText("Paste your Gemini API key (AIza...)")
-        self.show_key_btn = QPushButton("Show")
-        self.show_key_btn.setCheckable(True)
-        self.show_key_btn.setFixedWidth(64)
-        self.show_key_btn.toggled.connect(self._toggle_key_visibility)
-        key_row.addWidget(self.api_key_edit, 1)
-        key_row.addWidget(self.show_key_btn)
-        form.addRow("Gemini API Key:", key_row)
-
-        key_hint = QLabel(
-            '<a style="color:#60a5fa;" href="https://aistudio.google.com/apikey">'
-            "Get a free Gemini API key</a> · Encrypted locally with Windows DPAPI"
-        )
-        key_hint.setOpenExternalLinks(True)
-        key_hint.setStyleSheet("font-size: 11px; color: #94a3b8;")
-        form.addRow("", key_hint)
-
-        # Identity & Cloud Voice
-        self.assistant_edit = QLineEdit(settings.assistant_name or "WALCOM")
-        form.addRow("Assistant name:", self.assistant_edit)
-
-        self.user_edit = QLineEdit(settings.user_name)
-        self.user_edit.setPlaceholderText("Optional — how WALCOM greets you")
-        form.addRow("Your name:", self.user_edit)
-
-        self.voice_combo = QComboBox()
-        self.voice_combo.addItems(VOICES)
-        if settings.voice in VOICES:
-            self.voice_combo.setCurrentText(settings.voice)
-        form.addRow("Cloud voice:", self.voice_combo)
-
-        self.model_combo = QComboBox()
-        self.model_combo.setEditable(True)
-        models = list(dict.fromkeys([settings.model, DEFAULT_MODEL, *FALLBACK_MODELS]))
-        self.model_combo.addItems([m for m in models if m])
-        self.model_combo.setCurrentText(settings.model or DEFAULT_MODEL)
-        form.addRow("Cloud model:", self.model_combo)
-
-        # Offline LLM (Ollama) — tuned for 16 GB RAM CPU-only
-        self.ollama_url_edit = QLineEdit(settings.ollama_url or DEFAULT_OLLAMA_URL)
-        form.addRow("Offline server URL:", self.ollama_url_edit)
-
-        ollama_row = QHBoxLayout()
-        self.ollama_model_combo = QComboBox()
-        self.ollama_model_combo.setEditable(True)
-        presets = list(dict.fromkeys([settings.ollama_model, RECOMMENDED_CPU_MODEL, *CPU_OLLAMA_PRESETS]))
-        self.ollama_model_combo.addItems([m for m in presets if m])
-        self.ollama_model_combo.setCurrentText(settings.ollama_model or RECOMMENDED_CPU_MODEL)
-        self.test_ollama_btn = QPushButton("Test Brain")
-        self.test_ollama_btn.setFixedWidth(96)
-        self.test_ollama_btn.clicked.connect(self._run_ollama_probe)
-        ollama_row.addWidget(self.ollama_model_combo, 1)
-        ollama_row.addWidget(self.test_ollama_btn)
-        form.addRow("Offline model (CPU):", ollama_row)
-
-        self.probe_lbl = QLabel(
-            "16 GB RAM CPU tip: install <a style='color:#60a5fa;' href='https://ollama.com'>Ollama</a> "
-            "and run <code>ollama pull qwen2.5:3b</code> (~1.9 GB)."
-        )
-        self.probe_lbl.setOpenExternalLinks(True)
-        self.probe_lbl.setWordWrap(True)
-        self.probe_lbl.setStyleSheet("font-size: 11px; color: #94a3b8;")
-        form.addRow("", self.probe_lbl)
-
-        # Offline Speech (Whisper + Piper)
-        speech_row = QHBoxLayout()
-        self.whisper_combo = QComboBox()
-        for w_size in WHISPER_MODELS:
-            tag = " (Recommended)" if w_size == "base" else ""
-            self.whisper_combo.addItem(f"Whisper {w_size}{tag}", w_size)
-        w_idx = next((i for i, w in enumerate(WHISPER_MODELS) if w == settings.whisper_model), 1)
-        self.whisper_combo.setCurrentIndex(w_idx)
-
-        cached_voice = find_cached_piper_voice("en")
-        self.dl_voice_btn = QPushButton(
-            "✓ Neural Voice Ready" if cached_voice else "Download Neural Voice (~60 MB)"
-        )
-        self.dl_voice_btn.setEnabled(cached_voice is None)
-        self.dl_voice_btn.clicked.connect(self._download_neural_voice)
-        speech_row.addWidget(self.whisper_combo, 1)
-        speech_row.addWidget(self.dl_voice_btn)
-        form.addRow("Offline speech:", speech_row)
-
-        # Microphone & Audio devices
-        self.mic_mode_combo = QComboBox()
-        for code, label in MIC_MODES:
-            self.mic_mode_combo.addItem(label, code)
-        idx = next((i for i, (c, _) in enumerate(MIC_MODES) if c == settings.mic_mode), 0)
-        self.mic_mode_combo.setCurrentIndex(idx)
-        form.addRow("Microphone mode:", self.mic_mode_combo)
-
-        self.in_dev_combo = QComboBox()
-        self.in_dev_combo.addItem("System default", "")
-        for name in list_devices("input"):
-            self.in_dev_combo.addItem(name, name)
-        if settings.input_device:
-            i = self.in_dev_combo.findData(settings.input_device)
-            if i >= 0:
-                self.in_dev_combo.setCurrentIndex(i)
-        form.addRow("Microphone:", self.in_dev_combo)
-
-        self.out_dev_combo = QComboBox()
-        self.out_dev_combo.addItem("System default", "")
-        for name in list_devices("output"):
-            self.out_dev_combo.addItem(name, name)
-        if settings.output_device:
-            i = self.out_dev_combo.findData(settings.output_device)
-            if i >= 0:
-                self.out_dev_combo.setCurrentIndex(i)
-        form.addRow("Speakers:", self.out_dev_combo)
-
-        root.addLayout(form)
-
-        # Toggles
-        self.wake_chk = QCheckBox(
-            'Enable local "Hey WALCOM" wake word (auto-sleeps after 2 min of silence; zero cloud audio while asleep)'
-        )
-        self.wake_chk.setChecked(settings.wake_word_enabled)
-        root.addWidget(self.wake_chk)
-
-        self.top_chk = QCheckBox("Keep WALCOM window always on top")
-        self.top_chk.setChecked(settings.always_on_top)
-        root.addWidget(self.top_chk)
-
-        self.barge_chk = QCheckBox("Allow interrupting while WALCOM speaks (best with headphones)")
-        self.barge_chk.setChecked(settings.barge_in)
-        root.addWidget(self.barge_chk)
-
-        self.confirm_voice_chk = QCheckBox("Read safety confirmation prompts out loud")
-        self.confirm_voice_chk.setChecked(settings.speak_confirmations)
-        root.addWidget(self.confirm_voice_chk)
-
-        self.search_chk = QCheckBox("Enable Google Search for live facts and news (Cloud mode)")
-        self.search_chk.setChecked(settings.google_search)
-        root.addWidget(self.search_chk)
-
-        self.boot_chk = QCheckBox("Start WALCOM automatically when Windows signs in")
-        self.boot_chk.setChecked(settings.start_on_boot)
-        root.addWidget(self.boot_chk)
-
-        self.tray_chk = QCheckBox("Keep running in the Windows system tray when window is closed")
-        self.tray_chk.setChecked(settings.minimize_to_tray)
-        root.addWidget(self.tray_chk)
-
-        self.crash_chk = QCheckBox("Save scrubbed local crash diagnostics (opt-in)")
-        self.crash_chk.setChecked(settings.crash_reports_opt_in)
-        root.addWidget(self.crash_chk)
-
-        self.policy_chk = QCheckBox("Care / School Safety Lock: block PC shutdown, restart, and sign-out")
-        self.policy_chk.setChecked(settings.policy_lock_critical)
-        root.addWidget(self.policy_chk)
+        self._build_engine_tab()
+        self._build_briefing_email_tab()
+        self._build_gestures_remote_policy_tab()
 
         buttons = QDialogButtonBox(
             QDialogButtonBox.StandardButton.Save | QDialogButtonBox.StandardButton.Cancel
@@ -264,15 +100,341 @@ class SettingsDialog(QDialog):
         buttons.rejected.connect(self.reject)
         root.addWidget(buttons)
 
+    # ── Tab 1: Voice & Engine ─────────────────────────────────────────────
+    def _build_engine_tab(self) -> None:
+        page = QWidget()
+        lay = QVBoxLayout(page)
+        form = QFormLayout()
+        form.setLabelAlignment(Qt.AlignmentFlag.AlignRight)
+        form.setSpacing(8)
+
+        self.pack_combo = QComboBox()
+        for pk_code, pk_meta in PACKS.items():
+            self.pack_combo.addItem(pk_meta["title"].upper(), pk_code)
+        p_idx = next((i for i, k in enumerate(PACKS) if k == self.settings.active_pack), 0)
+        self.pack_combo.setCurrentIndex(p_idx)
+        form.addRow("EXPERIENCE PACK:", self.pack_combo)
+
+        self.lang_combo = QComboBox()
+        for l_code, l_label in LANGUAGES:
+            self.lang_combo.addItem(l_label, l_code)
+        l_idx = next((i for i, (c, _) in enumerate(LANGUAGES) if c == self.settings.preferred_language), 0)
+        self.lang_combo.setCurrentIndex(l_idx)
+        form.addRow("LANGUAGE:", self.lang_combo)
+
+        self.engine_combo = QComboBox()
+        for code, label in ENGINE_MODES:
+            self.engine_combo.addItem(label, code)
+        e_idx = next((i for i, (c, _) in enumerate(ENGINE_MODES) if c == self.settings.engine_mode), 0)
+        self.engine_combo.setCurrentIndex(e_idx)
+        form.addRow("AI ENGINE:", self.engine_combo)
+
+        # Only populate api_key_edit with user's own DPAPI key (never expose bundled EXE fallback key in UI!)
+        user_own_key = secrets.unprotect(self.settings.api_key_token)
+        has_system_fallback = bool(self.settings.api_key) and not bool(user_own_key)
+        key_row = QHBoxLayout()
+        self.api_key_edit = QLineEdit(user_own_key)
+        self.api_key_edit.setEchoMode(QLineEdit.EchoMode.Password)
+        self.api_key_edit.setPlaceholderText(
+            "PRE-CONFIGURED SYSTEM KEY ACTIVE (OPTIONAL OVERRIDE)"
+            if has_system_fallback
+            else "Paste Gemini API key (AIza...)"
+        )
+        self.show_key_btn = QPushButton("SHOW")
+        self.show_key_btn.setCheckable(True)
+        self.show_key_btn.setFixedWidth(68)
+        self.show_key_btn.toggled.connect(self._toggle_key_visibility)
+        key_row.addWidget(self.api_key_edit, 1)
+        key_row.addWidget(self.show_key_btn)
+        form.addRow("GEMINI API KEY:", key_row)
+
+        self.assistant_edit = QLineEdit(self.settings.assistant_name or "WALCOM")
+        form.addRow("ASSISTANT NAME:", self.assistant_edit)
+
+        self.user_edit = QLineEdit(self.settings.user_name)
+        self.user_edit.setPlaceholderText("Optional")
+        form.addRow("YOUR NAME:", self.user_edit)
+
+        self.voice_combo = QComboBox()
+        self.voice_combo.addItems(VOICES)
+        if self.settings.voice in VOICES:
+            self.voice_combo.setCurrentText(self.settings.voice)
+        form.addRow("CLOUD VOICE:", self.voice_combo)
+
+        self.model_combo = QComboBox()
+        self.model_combo.setEditable(True)
+        models = list(dict.fromkeys([self.settings.model, DEFAULT_MODEL, *FALLBACK_MODELS]))
+        self.model_combo.addItems([m for m in models if m])
+        self.model_combo.setCurrentText(self.settings.model or DEFAULT_MODEL)
+        form.addRow("CLOUD MODEL:", self.model_combo)
+
+        self.ollama_url_edit = QLineEdit(self.settings.ollama_url or DEFAULT_OLLAMA_URL)
+        form.addRow("OFFLINE SERVER URL:", self.ollama_url_edit)
+
+        ollama_row = QHBoxLayout()
+        self.ollama_model_combo = QComboBox()
+        self.ollama_model_combo.setEditable(True)
+        presets = list(dict.fromkeys([self.settings.ollama_model, RECOMMENDED_CPU_MODEL, *CPU_OLLAMA_PRESETS]))
+        self.ollama_model_combo.addItems([m for m in presets if m])
+        self.ollama_model_combo.setCurrentText(self.settings.ollama_model or RECOMMENDED_CPU_MODEL)
+        self.test_ollama_btn = QPushButton("TEST BRAIN")
+        self.test_ollama_btn.setFixedWidth(104)
+        self.test_ollama_btn.clicked.connect(self._run_ollama_probe)
+        ollama_row.addWidget(self.ollama_model_combo, 1)
+        ollama_row.addWidget(self.test_ollama_btn)
+        form.addRow("OFFLINE MODEL:", ollama_row)
+
+        self.probe_lbl = QLabel(
+            "16 GB RAM CPU: install Ollama (ollama.com) and run: ollama pull qwen2.5:3b"
+        )
+        self.probe_lbl.setWordWrap(True)
+        self.probe_lbl.setStyleSheet("font-size: 11px; color: #a3a3a3;")
+        form.addRow("", self.probe_lbl)
+
+        speech_row = QHBoxLayout()
+        self.whisper_combo = QComboBox()
+        for w_size in WHISPER_MODELS:
+            tag = " (RECOMMENDED)" if w_size == "base" else ""
+            self.whisper_combo.addItem(f"WHISPER {w_size.upper()}{tag}", w_size)
+        w_idx = next((i for i, w in enumerate(WHISPER_MODELS) if w == self.settings.whisper_model), 1)
+        self.whisper_combo.setCurrentIndex(w_idx)
+
+        cached_voice = find_cached_piper_voice("en")
+        self.dl_voice_btn = QPushButton(
+            "NEURAL VOICE READY" if cached_voice else "DOWNLOAD NEURAL VOICE (60 MB)"
+        )
+        self.dl_voice_btn.setEnabled(cached_voice is None)
+        self.dl_voice_btn.clicked.connect(self._download_neural_voice)
+        speech_row.addWidget(self.whisper_combo, 1)
+        speech_row.addWidget(self.dl_voice_btn)
+        form.addRow("OFFLINE SPEECH:", speech_row)
+
+        self.mic_mode_combo = QComboBox()
+        for code, label in MIC_MODES:
+            self.mic_mode_combo.addItem(label, code)
+        idx = next((i for i, (c, _) in enumerate(MIC_MODES) if c == self.settings.mic_mode), 0)
+        self.mic_mode_combo.setCurrentIndex(idx)
+        form.addRow("MICROPHONE MODE:", self.mic_mode_combo)
+
+        self.in_dev_combo = QComboBox()
+        self.in_dev_combo.addItem("SYSTEM DEFAULT", "")
+        for name in list_devices("input"):
+            self.in_dev_combo.addItem(name, name)
+        if self.settings.input_device:
+            i = self.in_dev_combo.findData(self.settings.input_device)
+            if i >= 0:
+                self.in_dev_combo.setCurrentIndex(i)
+        form.addRow("MICROPHONE:", self.in_dev_combo)
+
+        self.out_dev_combo = QComboBox()
+        self.out_dev_combo.addItem("SYSTEM DEFAULT", "")
+        for name in list_devices("output"):
+            self.out_dev_combo.addItem(name, name)
+        if self.settings.output_device:
+            i = self.out_dev_combo.findData(self.settings.output_device)
+            if i >= 0:
+                self.out_dev_combo.setCurrentIndex(i)
+        form.addRow("SPEAKERS:", self.out_dev_combo)
+
+        lay.addLayout(form)
+
+        self.wake_chk = QCheckBox('ENABLE LOCAL "HEY WALCOM" WAKE WORD')
+        self.wake_chk.setChecked(self.settings.wake_word_enabled)
+        lay.addWidget(self.wake_chk)
+
+        self.top_chk = QCheckBox("KEEP WALCOM WINDOW ALWAYS ON TOP")
+        self.top_chk.setChecked(self.settings.always_on_top)
+        lay.addWidget(self.top_chk)
+
+        self.barge_chk = QCheckBox("ALLOW INTERRUPTING WHILE WALCOM SPEAKS")
+        self.barge_chk.setChecked(self.settings.barge_in)
+        lay.addWidget(self.barge_chk)
+
+        self.confirm_voice_chk = QCheckBox("READ SAFETY CONFIRMATIONS ALOUD")
+        self.confirm_voice_chk.setChecked(self.settings.speak_confirmations)
+        lay.addWidget(self.confirm_voice_chk)
+
+        self.search_chk = QCheckBox("ENABLE GOOGLE SEARCH FOR LIVE FACTS & NEWS")
+        self.search_chk.setChecked(self.settings.google_search)
+        lay.addWidget(self.search_chk)
+
+        lay.addStretch(1)
+        self.tabs.addTab(page, "VOICE & ENGINE")
+
+    # ── Tab 2: Startup Briefing & Strict Opt-In Email ─────────────────────
+    def _build_briefing_email_tab(self) -> None:
+        page = QWidget()
+        lay = QVBoxLayout(page)
+        lay.setSpacing(10)
+
+        self.brief_wake_chk = QCheckBox(
+            "RUN SECTOR NEWS & EMAIL BRIEFING AUTOMATICALLY ON STARTUP / LAPTOP WAKE"
+        )
+        self.brief_wake_chk.setChecked(self.settings.briefing_on_wake)
+        lay.addWidget(self.brief_wake_chk)
+
+        b_form = QFormLayout()
+        self.brief_country_edit = QLineEdit(self.settings.briefing_country or "Zimbabwe")
+        b_form.addRow("PRIMARY COUNTRY FOCUS:", self.brief_country_edit)
+
+        self.brief_cooldown_spin = QSpinBox()
+        self.brief_cooldown_spin.setRange(1, 24)
+        self.brief_cooldown_spin.setValue(int(self.settings.briefing_cooldown_hours or 4))
+        self.brief_cooldown_spin.setSuffix(" HOURS")
+        b_form.addRow("WAKE BRIEFING COOLDOWN:", self.brief_cooldown_spin)
+        lay.addLayout(b_form)
+
+        sec_row = QHBoxLayout()
+        active_secs = {s.lower() for s in (self.settings.briefing_sectors or DEFAULT_BRIEFING_SECTORS)}
+        self._sector_checks: dict[str, QCheckBox] = {}
+        for sec in DEFAULT_BRIEFING_SECTORS:
+            cb = QCheckBox(sec.upper())
+            cb.setChecked(sec in active_secs)
+            self._sector_checks[sec] = cb
+            sec_row.addWidget(cb)
+        lay.addLayout(sec_row)
+
+        sep = QLabel("STRICT OPT-IN EMAIL ACCESS (PRIVACY GATE — OFF BY DEFAULT):")
+        sep.setStyleSheet("font-size: 12px; font-weight: 700; color: #ffffff; margin-top: 8px;")
+        lay.addWidget(sep)
+
+        self.email_consent_chk = QCheckBox(
+            "ALLOW WALCOM TO READ MY EMAILS AND COMPILE REPLIES / FORWARDS (OPT-IN)"
+        )
+        self.email_consent_chk.setChecked(self.settings.email_access_consent)
+        lay.addWidget(self.email_consent_chk)
+
+        e_form = QFormLayout()
+        self.email_prov_combo = QComboBox()
+        for code, label in EMAIL_PROVIDERS:
+            self.email_prov_combo.addItem(label, code)
+        ep_idx = next((i for i, (c, _) in enumerate(EMAIL_PROVIDERS) if c == self.settings.email_provider), 0)
+        self.email_prov_combo.setCurrentIndex(ep_idx)
+        e_form.addRow("EMAIL PROVIDER:", self.email_prov_combo)
+
+        self.email_addr_edit = QLineEdit(self.settings.email_address)
+        self.email_addr_edit.setPlaceholderText("name@gmail.com / name@company.co.zw")
+        self.email_addr_edit.editingFinished.connect(self._auto_fill_mail_hosts)
+        e_form.addRow("EMAIL ADDRESS:", self.email_addr_edit)
+
+        self.email_pwd_edit = QLineEdit(self.settings.email_password)
+        self.email_pwd_edit.setEchoMode(QLineEdit.EchoMode.Password)
+        self.email_pwd_edit.setPlaceholderText("App Password (encrypted locally with Windows DPAPI)")
+        e_form.addRow("APP PASSWORD:", self.email_pwd_edit)
+
+        imap_row = QHBoxLayout()
+        self.imap_host_edit = QLineEdit(self.settings.email_imap_host or "imap.gmail.com")
+        self.imap_port_spin = QSpinBox()
+        self.imap_port_spin.setRange(1, 65535)
+        self.imap_port_spin.setValue(int(self.settings.email_imap_port or 993))
+        imap_row.addWidget(self.imap_host_edit, 1)
+        imap_row.addWidget(self.imap_port_spin)
+        e_form.addRow("IMAP HOST / PORT:", imap_row)
+
+        smtp_row = QHBoxLayout()
+        self.smtp_host_edit = QLineEdit(self.settings.email_smtp_host or "smtp.gmail.com")
+        self.smtp_port_spin = QSpinBox()
+        self.smtp_port_spin.setRange(1, 65535)
+        self.smtp_port_spin.setValue(int(self.settings.email_smtp_port or 465))
+        smtp_row.addWidget(self.smtp_host_edit, 1)
+        smtp_row.addWidget(self.smtp_port_spin)
+        e_form.addRow("SMTP HOST / PORT:", smtp_row)
+        lay.addLayout(e_form)
+
+        lay.addStretch(1)
+        self.tabs.addTab(page, "BRIEFING & EMAIL")
+
+    # ── Tab 3: Gestures, Anywhere Remote & Institutional Policy ───────────
+    def _build_gestures_remote_policy_tab(self) -> None:
+        page = QWidget()
+        lay = QVBoxLayout(page)
+        lay.setSpacing(9)
+
+        self.cam_gesture_chk = QCheckBox(
+            "ENABLE TOUCHLESS WEBCAM HAND GESTURES (LOCAL CPU: PALM = MUTE, SWIPE = NEXT/PREV TOPIC)"
+        )
+        self.cam_gesture_chk.setChecked(self.settings.webcam_gestures_enabled)
+        lay.addWidget(self.cam_gesture_chk)
+
+        self.remote_auto_chk = QCheckBox("START LOCAL WI-FI REMOTE SERVER AUTOMATICALLY ON LAUNCH")
+        self.remote_auto_chk.setChecked(self.settings.remote_dashboard_enabled)
+        lay.addWidget(self.remote_auto_chk)
+
+        self.tunnel_auto_chk = QCheckBox(
+            "START ENCRYPTED INTERNET HTTPS TUNNEL AUTOMATICALLY (CONTROL LAPTOP ONLINE FROM ANYWHERE)"
+        )
+        self.tunnel_auto_chk.setChecked(self.settings.remote_internet_tunnel)
+        lay.addWidget(self.tunnel_auto_chk)
+
+        r_form = QFormLayout()
+        self.tg_token_edit = QLineEdit(self.settings.telegram_bot_token)
+        self.tg_token_edit.setEchoMode(QLineEdit.EchoMode.Password)
+        self.tg_token_edit.setPlaceholderText("Optional BotFather token (DPAPI encrypted)")
+        r_form.addRow("TELEGRAM BOT TOKEN:", self.tg_token_edit)
+
+        self.tg_chat_edit = QLineEdit(self.settings.telegram_allowed_chat_id)
+        self.tg_chat_edit.setPlaceholderText("Optional owner numeric Telegram Chat ID")
+        r_form.addRow("TELEGRAM OWNER CHAT ID:", self.tg_chat_edit)
+
+        kb_row = QHBoxLayout()
+        self.kb_folder_edit = QLineEdit(self.settings.company_kb_folder)
+        self.kb_folder_edit.setPlaceholderText("Local folder of company SOP PDFs / Word manuals")
+        kb_btn = QPushButton("BROWSE")
+        kb_btn.clicked.connect(self._browse_kb_folder)
+        kb_row.addWidget(self.kb_folder_edit, 1)
+        kb_row.addWidget(kb_btn)
+        r_form.addRow("COMPANY SOP FOLDER:", kb_row)
+        lay.addLayout(r_form)
+
+        self.guided_chk = QCheckBox(
+            "GUIDED LEARNING / SCHOOL ANTI-CHEATING MODE (SOCRATIC COACHING; NO FULL HOMEWORK GENERATION)"
+        )
+        self.guided_chk.setChecked(self.settings.guided_learning_only)
+        lay.addWidget(self.guided_chk)
+
+        self.policy_chk = QCheckBox("SAFETY POLICY LOCK: BLOCK PC SHUTDOWN, RESTART, AND SIGN-OUT")
+        self.policy_chk.setChecked(self.settings.policy_lock_critical)
+        lay.addWidget(self.policy_chk)
+
+        self.boot_chk = QCheckBox("START WALCOM AUTOMATICALLY WHEN WINDOWS SIGNS IN")
+        self.boot_chk.setChecked(self.settings.start_on_boot)
+        lay.addWidget(self.boot_chk)
+
+        self.tray_chk = QCheckBox("KEEP RUNNING IN WINDOWS SYSTEM TRAY WHEN WINDOW IS CLOSED")
+        self.tray_chk.setChecked(self.settings.minimize_to_tray)
+        lay.addWidget(self.tray_chk)
+
+        self.crash_chk = QCheckBox("SAVE SCRUBBED LOCAL CRASH DIAGNOSTICS (OPT-IN)")
+        self.crash_chk.setChecked(self.settings.crash_reports_opt_in)
+        lay.addWidget(self.crash_chk)
+
+        lay.addStretch(1)
+        self.tabs.addTab(page, "GESTURES & POLICY")
+
+    # ── Helpers ───────────────────────────────────────────────────────────
+    def _auto_fill_mail_hosts(self) -> None:
+        inferred = infer_mail_servers(self.email_addr_edit.text())
+        if inferred:
+            ih, ip, sh, sp = inferred
+            self.imap_host_edit.setText(ih)
+            self.imap_port_spin.setValue(ip)
+            self.smtp_host_edit.setText(sh)
+            self.smtp_port_spin.setValue(sp)
+
+    def _browse_kb_folder(self) -> None:
+        d = QFileDialog.getExistingDirectory(self, "SELECT COMPANY / SCHOOL SOP MANUALS FOLDER")
+        if d:
+            self.kb_folder_edit.setText(d)
+
     def _toggle_key_visibility(self, checked: bool) -> None:
         self.api_key_edit.setEchoMode(
             QLineEdit.EchoMode.Normal if checked else QLineEdit.EchoMode.Password
         )
-        self.show_key_btn.setText("Hide" if checked else "Show")
+        self.show_key_btn.setText("HIDE" if checked else "SHOW")
 
     def _run_ollama_probe(self) -> None:
         self.test_ollama_btn.setEnabled(False)
-        self.probe_lbl.setText("Testing offline server…")
+        self.probe_lbl.setText("TESTING OFFLINE SERVER...")
         url = self.ollama_url_edit.text().strip()
         model = self.ollama_model_combo.currentText().strip()
 
@@ -284,29 +446,29 @@ class SettingsDialog(QDialog):
 
     def _on_probe_done(self, ok: bool, msg: str) -> None:
         self.test_ollama_btn.setEnabled(True)
-        color = "#10b981" if ok else "#f59e0b"
+        color = "#ffffff" if ok else "#a3a3a3"
         self.probe_lbl.setStyleSheet(f"font-size: 11px; color: {color};")
         self.probe_lbl.setText(msg)
 
     def _download_neural_voice(self) -> None:
         self.dl_voice_btn.setEnabled(False)
-        self.dl_voice_btn.setText("Downloading…")
+        self.dl_voice_btn.setText("DOWNLOADING...")
 
         def _work() -> None:
             try:
                 p = download_piper_voice("en")
-                self._sig.voice_done.emit(True, f"✓ Neural Voice Ready ({p.stem})")
+                self._sig.voice_done.emit(True, f"NEURAL VOICE READY ({p.stem})")
             except Exception as e:
-                self._sig.voice_done.emit(False, f"Download failed: {e}")
+                self._sig.voice_done.emit(False, f"DOWNLOAD FAILED: {e}")
 
         threading.Thread(target=_work, daemon=True).start()
 
     def _on_voice_done(self, ok: bool, msg: str) -> None:
         if ok:
-            self.dl_voice_btn.setText("✓ Neural Voice Ready")
+            self.dl_voice_btn.setText("NEURAL VOICE READY")
         else:
             self.dl_voice_btn.setEnabled(True)
-            self.dl_voice_btn.setText("Retry Neural Voice")
+            self.dl_voice_btn.setText("RETRY NEURAL VOICE")
             self.probe_lbl.setText(msg)
 
     def _save_and_accept(self) -> None:
@@ -314,7 +476,9 @@ class SettingsDialog(QDialog):
         s.active_pack = str(self.pack_combo.currentData() or "general")
         s.preferred_language = str(self.lang_combo.currentData() or "auto")
         s.engine_mode = str(self.engine_combo.currentData() or "hybrid")
-        s.set_api_key(self.api_key_edit.text().strip())
+        typed_key = self.api_key_edit.text().strip()
+        if typed_key or secrets.unprotect(s.api_key_token):
+            s.set_api_key(typed_key)
         s.assistant_name = self.assistant_edit.text().strip() or "WALCOM"
         s.user_name = self.user_edit.text().strip()
         s.voice = self.voice_combo.currentText()
@@ -330,10 +494,36 @@ class SettingsDialog(QDialog):
         s.barge_in = self.barge_chk.isChecked()
         s.speak_confirmations = self.confirm_voice_chk.isChecked()
         s.google_search = self.search_chk.isChecked()
+
+        # Briefing & Email
+        s.briefing_on_wake = self.brief_wake_chk.isChecked()
+        s.briefing_country = self.brief_country_edit.text().strip() or "Zimbabwe"
+        s.briefing_cooldown_hours = int(self.brief_cooldown_spin.value())
+        chosen_secs = [k for k, cb in self._sector_checks.items() if cb.isChecked()]
+        s.briefing_sectors = chosen_secs or list(DEFAULT_BRIEFING_SECTORS)
+
+        s.email_access_consent = self.email_consent_chk.isChecked()
+        s.email_provider = str(self.email_prov_combo.currentData() or "imap")
+        s.email_address = self.email_addr_edit.text().strip()
+        s.set_email_password(self.email_pwd_edit.text().strip())
+        s.email_imap_host = self.imap_host_edit.text().strip() or "imap.gmail.com"
+        s.email_imap_port = int(self.imap_port_spin.value())
+        s.email_smtp_host = self.smtp_host_edit.text().strip() or "smtp.gmail.com"
+        s.email_smtp_port = int(self.smtp_port_spin.value())
+
+        # Gestures, Remote & Policy
+        s.webcam_gestures_enabled = self.cam_gesture_chk.isChecked()
+        s.remote_dashboard_enabled = self.remote_auto_chk.isChecked()
+        s.remote_internet_tunnel = self.tunnel_auto_chk.isChecked()
+        s.set_telegram_bot_token(self.tg_token_edit.text().strip())
+        s.telegram_allowed_chat_id = self.tg_chat_edit.text().strip()
+        s.company_kb_folder = self.kb_folder_edit.text().strip()
+        s.guided_learning_only = self.guided_chk.isChecked()
+        s.policy_lock_critical = self.policy_chk.isChecked()
         s.start_on_boot = self.boot_chk.isChecked()
         s.minimize_to_tray = self.tray_chk.isChecked()
         s.crash_reports_opt_in = self.crash_chk.isChecked()
-        s.policy_lock_critical = self.policy_chk.isChecked()
+
         s.save()
         set_autostart(s.start_on_boot)
         self.accept()

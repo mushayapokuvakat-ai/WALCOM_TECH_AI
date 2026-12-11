@@ -1,50 +1,46 @@
-# WALCOM (`v0.5.0`) — System Architecture, Setup & Remote Control Guide
+# WALCOM (`v2.0.0`) — System Architecture, Tutor, Opt-In Email & Remote Control Guide
 
 ## 1. Architecture Overview
-WALCOM is a clean-room Windows desktop voice assistant built on permissive commercial-friendly licences (`Apache-2.0`, `MIT`, `BSD`, `PSF`, `LGPL-3.0`):
+WALCOM (`WALCOM TECH AI™`) is a clean-room Windows desktop voice and gesture AI system built exclusively on permissive commercial-friendly licences (`Apache-2.0`, `MIT`, `BSD`, `PSF`, `LGPL-3.0`):
 - **`walcom/engine/`**: `HybridEngine` orchestrating `LiveEngine` (Gemini Live cloud audio + tool calling) and `OfflineEngine` (CPU `faster-whisper` + `local_reflex` / `Ollama` + neural `piper-tts` / Windows SAPI), plus local `"Hey WALCOM"` wake-word standby.
-- **`walcom/safety.py` & `walcom/undo.py`**: Central `Gate` enforcing `SAFE` / `SENSITIVE` / `CRITICAL` risk levels, user-only confirmations (spoken or clicked), `audit.jsonl` logging, and reversible file/registry undo.
-- **`walcom/tools/`**: 74 verified tools covering apps, windows, `IUIAutomation` click-by-name, `1–36` mouse grid, continuous dictation, screen vision, files, media, Windows settings, DPAPI-encrypted memory, routines/reminders, weather, encrypted agenda, email/WhatsApp, and SSRF-safe deep research with code-checked quotes.
-- **`walcom/remote.py`**: Authenticated LAN Phone Companion Remote with QR-code and 6-digit PIN pairing.
-- **`walcom/plugins.py`**: Single-file drop-in plugin loader (`@plugin_tool`).
-- **`packaging/`**: `PyInstaller` (`walcom.spec`) + `Inno Setup 6` (`installer.iss`) + `build_release.py` one-command release builder.
+- **`walcom/ui/`**: Pure **White-on-Black (`#000000` / `#FFFFFF`)** typographic PySide6 Command HUD featuring a **60-FPS Procedural `GestureCoreWidget`** (zero icons, zero emojis), Workspace Hub (`TUTOR`, `MAIL`, `MEMORY`, `ROUTINES`, `RESEARCH`, `PLUGINS`), Tabbed Settings, Onboarding Wizard, and Numbered `1–36` Mouse Grid.
+- **`walcom/tutor.py` & `walcom/tools/tutor_tools.py`**: Multi-format document syllabus extractor (`.pdf`, `.docx`, `.pptx`, `.txt`, `.md`), real-time voice tutoring prompt injector (`TUTOR.prompt_context()`), oral/multiple-choice quiz generator, and Word (`.docx`) revision-guide exporter.
+- **`walcom/email_client.py` & `walcom/tools/email_tools.py`**: Strict opt-in (`email_access_consent`) IMAP/SMTP + Classic Outlook MAPI client with an interactive `Compile -> Edit -> Confirm Send` draft state machine (`EmailDraft`).
+- **`walcom/briefing.py`**: Startup and Windows lid-open wake (`WM_POWERBROADCAST`) executive briefing across **Education, Agriculture, Finance, Technology, and Mining** in **Zimbabwe and beyond**, combined with an unread email digest when opted in.
+- **`walcom/tools/browser_media.py`**: Direct YouTube `videoId` stream resolver (`play_youtube`, `select_youtube_result`) and smart `click_on_screen` (`WM_GETOBJECT` Chromium DOM accessibility wake-up + Gemini Vision `0..1000` pixel locator fallback).
+- **`walcom/tools/enterprise.py`**: Headless/live Microsoft Word (`.docx`) Studio (`write_word_document`), Corporate Meeting Minutes Generator (`create_meeting_minutes`), Excel (`.xlsx`) & CSV Data Analyst (`analyze_spreadsheet`), and Local Company Folder SOP Cited Q&A (`ask_company_knowledge_base`).
+- **`walcom/remote.py` & `walcom/tunnel.py`**: Authenticated Local Wi-Fi QR/PIN Remote + **Anywhere Internet HTTPS Tunnel** (`cloudflared`) + optional **Private Telegram Bot Bridge**, including remote Word (`.docx`) authoring and staged email draft editing.
+- **`walcom/gestures.py`**: 100% local CPU OpenCV touchless webcam motion classifier (`PALM_HOLD`, `SWIPE_RIGHT`, `SWIPE_LEFT`) with zero frames saved or transmitted.
+- **`walcom/safety.py` & `walcom/undo.py`**: Central `Gate` enforcing `SAFE` / `SENSITIVE` / `CRITICAL` risk levels, policy locks (`policy_lock_critical`, `guided_learning_only`), `audit.jsonl` logging, and reversible file/Word/registry undo.
 
 ---
 
-## 2. How the Phone Companion Remote (`📱`) Works
-1. Clicking **`📱`** on the HUD starts `PhoneDashboardServer` on your PC's local Wi-Fi IP (default port `8765`, zero third-party cloud relay).
-2. WALCOM generates a random cryptographic pairing token, a 6-digit PIN, and a session secret.
-3. Scanning the QR code on your phone (connected to the same Wi-Fi) visits `http://<pc-lan-ip>:8765/?pair=<token>`.
-4. The server verifies the token using `hmac.compare_digest`, sets an `HttpOnly; SameSite=Strict` session cookie (`walcom_sess`), and redirects to `/`. (Manual PIN entry is also supported and locks out brute-force attempts after 5 wrong tries.)
-5. From the mobile web UI, you can type or use your phone's mic to send commands, tap quick media/volume/undo buttons, read the live verified action feed, and confirm or cancel pending safety prompts remotely.
+## 2. Real-Time Student Document Tutor (`UPLOAD & TEACH`)
+1. Click **`UPLOAD & TEACH`** on the HUD (or open **`HUB -> TUTOR`**, or say *"Open Desktop/Course.pdf and teach me"*).
+2. WALCOM parses headings, chapters, or slides from `.pdf`, `.docx`, `.pptx`, `.txt`, or `.md` into numbered topics.
+3. Active topic content is injected automatically into the live voice session so you can interrupt, ask clarifying questions, say *"Next topic"* (or swipe your hand right when webcam gestures are enabled), request a **Practice Quiz**, or click **`EXPORT DOCX NOTES`**.
+4. Schools and universities can enable **Guided Learning Mode** (`SETTINGS -> GESTURES & POLICY` or `/admin` console) to enforce Socratic step-by-step coaching and block full copy-paste homework generation.
 
 ---
 
-## 3. Setting Up WALCOM on a New Windows 10/11 Machine
+## 3. Strict Opt-In Email Reader & Draft Compiler
+1. Email reading is **OFF by default** (`email_access_consent = False`).
+2. To enable, open **`SETTINGS -> BRIEFING & EMAIL`**, check **`ALLOW WALCOM TO READ MY EMAILS AND COMPILE REPLIES / FORWARDS (OPT-IN)`**, and enter your email address + App Password (encrypted via Windows DPAPI) or select **Classic Outlook Desktop**.
+3. When you ask WALCOM to reply to or forward an email, it calls `compile_email_response` to stage the draft (visible live in **`HUB -> MAIL`** and on the **Phone/Web Remote**), reads it back to you, applies any requested changes via `edit_compiled_email_draft`, and only sends after explicit confirmation (`send_compiled_email_draft`).
 
-### Option A — End-User Standalone App / Installer (No Python Required)
-1. On your build machine, run:
-   ```powershell
-   .\.venv\Scripts\python.exe packaging\build_release.py
-   ```
-2. Copy `dist\WALCOM-Setup-0.5.0.exe` (if Inno Setup 6 is installed) or the `dist\WALCOM\` folder to the target PC and launch `WALCOM.exe`.
-3. Follow the 3-step Welcome Wizard (Name/City, Gemini API key, and Live Microphone Test).
+---
 
-### Option B — Developer Setup from Git
+## 4. Local Wi-Fi & Anywhere-Internet Remote Control (`REMOTE`)
+1. Click **`REMOTE`** on the HUD to view the Local Wi-Fi QR code and 6-digit PIN (`HttpOnly; SameSite=Strict` session cookies + 5-try brute-force lockout).
+2. Click **`ENABLE INTERNET TUNNEL`** (or enable auto-start in Settings) to open an outbound encrypted `https://*.trycloudflare.com` tunnel so you can talk to WALCOM, write Word (`.docx`) documents on your laptop, and edit/forward emails from anywhere online as long as your laptop is connected to Wi-Fi.
+3. For strict corporate/campus firewalls, configure an optional **Telegram Bot Token + Owner Chat ID** in **`SETTINGS -> GESTURES & POLICY`**.
+
+---
+
+## 5. Building & Distributing `WALCOM-Setup-2.0.0.exe`
 ```powershell
-git clone <your-repo-url> walcom
-cd walcom
-python -m venv .venv
-.\.venv\Scripts\python.exe -m pip install -r requirements.txt
-.\run.bat
+.\.venv\Scripts\python.exe packaging\build_release.py
 ```
-
----
-
-## 4. Do You Need Ollama?
-- **Not required for daily online use** (Gemini Live handles everything) **or basic offline commands** (WALCOM's built-in `faster-whisper` + `local_reflex` + Windows SAPI/Piper executes ~30+ direct PC commands offline without Ollama).
-- **Recommended when** you want full offline conversational Q&A, multi-step offline tool chaining, or strict air-gapped **"Offline Only"** operation:
-  ```powershell
-  winget install Ollama.Ollama
-  ollama pull qwen2.5:3b
-  ```
+Produces:
+- `dist\WALCOM-Setup-2.0.0.exe` (+ `.sha256`) — One-click Windows installer wizard (Inno Setup)
+- `dist\WALCOM-Windows-x64-v2.0.0.zip` (+ `.sha256`) — Portable standalone customer archive

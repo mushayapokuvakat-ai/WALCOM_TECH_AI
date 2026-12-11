@@ -44,8 +44,30 @@ CORE_TOOLS = (
 # Intent keywords that pull specialized tools into the turn's budget on demand.
 INTENT_BOOSTS: list[tuple[tuple[str, ...], tuple[str, ...]]] = [
     (
-        ("click", "button", "link", "tab", "menu", "checkbox", "field", "box", "input", "element"),
-        ("click_element", "set_element_text", "inspect_window_elements", "mouse_action"),
+        ("click", "button", "link", "tab", "menu", "checkbox", "field", "box", "input", "element", "thumbnail", "select"),
+        ("click_element", "click_on_screen", "set_element_text", "inspect_window_elements", "mouse_action"),
+    ),
+    (
+        ("youtube", "video", "song", "music", "track", "stream", "watch"),
+        ("play_youtube", "select_youtube_result", "media_control"),
+    ),
+    (
+        ("teach", "tutor", "study", "syllabus", "topic", "lecture", "quiz", "exam", "revision", "notes", "pdf", "slides", "pptx"),
+        ("start_document_tutor", "advance_study_topic", "get_study_progress", "stop_document_tutor",
+         "generate_study_quiz", "export_study_notes_docx"),
+    ),
+    (
+        ("email", "emails", "inbox", "unread", "reply", "forward", "draft", "mail", "send"),
+        ("read_user_emails", "compile_email_response", "edit_compiled_email_draft", "send_compiled_email_draft",
+         "compose_email", "read_outlook_inbox"),
+    ),
+    (
+        ("news", "briefing", "zimbabwe", "education", "agriculture", "finance", "technology", "mining", "headlines"),
+        ("get_sector_news_briefing",),
+    ),
+    (
+        ("word", "docx", "minutes", "excel", "xlsx", "csv", "spreadsheet", "sop", "manual", "policy", "handbook"),
+        ("write_word_document", "create_meeting_minutes", "analyze_spreadsheet", "ask_company_knowledge_base"),
     ),
     (
         ("grid", "cell", "number", "zoom", "mouse", "cursor", "scroll", "drag", "right click", "double click"),

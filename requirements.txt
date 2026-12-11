@@ -20,3 +20,10 @@ beautifulsoup4>=4.12,<5     # MIT         — clean HTML article extraction
 
 # Phase 5 — Phone companion QR pairing (BSD licence)
 qrcode>=7.4,<9              # BSD         — QR code generation for phone pairing
+
+# Phase 6 / v2.0 — Document Tutor, Word/Excel Enterprise Suite & Webcam Gestures
+pypdf>=4.0,<7               # BSD         — PDF parsing for Student Tutor & SOP Q&A
+python-docx>=1.1,<2         # MIT         — Microsoft Word (.docx) reading & authoring
+python-pptx>=1.0,<2         # MIT         — PowerPoint (.pptx) lecture slide reading
+openpyxl>=3.1,<4            # MIT         — Excel (.xlsx) spreadsheet voice analysis
+opencv-python-headless>=4.8,<5  # Apache-2.0 — local CPU webcam hand/motion gesture detection

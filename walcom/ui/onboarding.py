@@ -1,4 +1,4 @@
-"""First-Run Interactive Onboarding Wizard for WALCOM (with live Microphone Test Meter)."""
+"""First-Run Interactive Onboarding Wizard for WALCOM (Monochrome White-on-Black, Zero Icons)."""
 from __future__ import annotations
 
 from PySide6.QtCore import QObject, Qt, Signal
@@ -38,17 +38,17 @@ class OnboardingWizard(QDialog):
         self._bridge = _MicBridge()
         self._bridge.level.connect(self._on_mic_level)
 
-        self.setWindowTitle(f"Welcome to WALCOM™ — {BRAND_NAME}")
+        self.setWindowTitle(f"WELCOME TO WALCOM — {BRAND_NAME}")
         self.setStyleSheet(STYLESHEET)
-        self.setFixedSize(500, 415)
+        self.setFixedSize(520, 440)
         self.setModal(True)
 
         root = QVBoxLayout(self)
         root.setContentsMargins(20, 18, 20, 18)
         root.setSpacing(12)
 
-        self.step_lbl = QLabel("Step 1 of 3")
-        self.step_lbl.setStyleSheet("font-size: 11px; color: #38bdf8; font-weight: 700;")
+        self.step_lbl = QLabel("STEP 1 OF 3")
+        self.step_lbl.setStyleSheet("font-size: 11px; color: #ffffff; font-weight: 700; letter-spacing: 1px;")
         root.addWidget(self.step_lbl)
 
         self.stack = QStackedWidget()
@@ -59,20 +59,20 @@ class OnboardingWizard(QDialog):
         self._build_page_ready()
 
         nav = QHBoxLayout()
-        self.back_btn = QPushButton("Back")
+        self.back_btn = QPushButton("BACK")
         self.back_btn.clicked.connect(self._go_back)
         self.back_btn.setVisible(False)
         nav.addWidget(self.back_btn)
         nav.addStretch(1)
-        self.next_btn = QPushButton("Next →")
+        self.next_btn = QPushButton("NEXT")
         self.next_btn.setObjectName("sendBtn")
         self.next_btn.clicked.connect(self._go_next)
         nav.addWidget(self.next_btn)
         root.addLayout(nav)
 
-        foot = QLabel(f"{BRAND_NAME} · {COPYRIGHT_NOTICE}")
+        foot = QLabel(f"{BRAND_NAME} | {COPYRIGHT_NOTICE}")
         foot.setAlignment(Qt.AlignmentFlag.AlignCenter)
-        foot.setStyleSheet("font-size: 10px; color: #64748b;")
+        foot.setStyleSheet("font-size: 10px; color: #737373; letter-spacing: 0.5px;")
         root.addWidget(foot)
 
     # ── Pages ─────────────────────────────────────────────────────────────
@@ -81,37 +81,45 @@ class OnboardingWizard(QDialog):
         lay = QVBoxLayout(p)
         lay.setSpacing(10)
 
-        h = QLabel("Control Your Entire PC by Voice")
-        h.setStyleSheet("font-size: 18px; font-weight: 700;")
+        h = QLabel("CONTROL YOUR ENTIRE PC BY VOICE")
+        h.setStyleSheet("font-size: 16px; font-weight: 700; letter-spacing: 0.8px;")
         lay.addWidget(h)
 
         desc = QLabel(
-            "WALCOM lets you open apps, click buttons by name, dictate into any window, "
-            "manage files with undo, and run research — online or offline."
+            "WALCOM controls desktop and web apps, plays YouTube directly, teaches uploaded "
+            "study documents topic by topic, compiles opt-in email replies, and delivers "
+            "Zimbabwe & global sector news briefings."
         )
         desc.setWordWrap(True)
-        desc.setStyleSheet("color: #94a3b8; font-size: 12px;")
+        desc.setStyleSheet("color: #a3a3a3; font-size: 12px;")
         lay.addWidget(desc)
 
         form = QFormLayout()
         self.name_edit = QLineEdit(self.settings.user_name)
-        self.name_edit.setPlaceholderText("Optional (e.g. Alex)")
-        form.addRow("Your name:", self.name_edit)
+        self.name_edit.setPlaceholderText("Optional (e.g. Tendai)")
+        form.addRow("YOUR NAME:", self.name_edit)
 
         self.city_edit = QLineEdit()
-        self.city_edit.setPlaceholderText("Optional, for weather & briefings (e.g. Johannesburg)")
-        form.addRow("Home city:", self.city_edit)
+        self.city_edit.setPlaceholderText("Optional (e.g. Harare)")
+        form.addRow("HOME CITY:", self.city_edit)
 
         self.mode_combo = QComboBox()
-        self.mode_combo.addItem("Hybrid: Gemini Cloud + Automatic Offline Fallback", "hybrid")
-        self.mode_combo.addItem("Cloud only (Gemini Live)", "cloud")
-        self.mode_combo.addItem("Offline only (100% Local)", "offline")
-        form.addRow("AI Engine:", self.mode_combo)
+        self.mode_combo.addItem("HYBRID: CLOUD + AUTOMATIC OFFLINE FALLBACK", "hybrid")
+        self.mode_combo.addItem("CLOUD ONLY (GEMINI LIVE)", "cloud")
+        self.mode_combo.addItem("OFFLINE ONLY (100% LOCAL)", "offline")
+        form.addRow("AI ENGINE:", self.mode_combo)
 
-        self.key_edit = QLineEdit(self.settings.api_key)
+        has_preconfigured_key = bool(self.settings.api_key)
+        self.key_edit = QLineEdit("" if has_preconfigured_key else self.settings.api_key)
         self.key_edit.setEchoMode(QLineEdit.EchoMode.Password)
-        self.key_edit.setPlaceholderText("Paste free Gemini API key (aistudio.google.com/apikey)")
-        form.addRow("Gemini API key:", self.key_edit)
+        self.key_edit.setPlaceholderText("Gemini API key (AIza...)")
+        if has_preconfigured_key:
+            ready_lbl = QLabel("PRE-CONFIGURED AND READY")
+            ready_lbl.setStyleSheet("color: #ffffff; font-weight: 700; font-size: 11px;")
+            form.addRow("CLOUD AI ENGINE:", ready_lbl)
+            self.key_edit.setVisible(False)
+        else:
+            form.addRow("GEMINI API KEY:", self.key_edit)
 
         lay.addLayout(form)
         lay.addStretch(1)
@@ -122,12 +130,12 @@ class OnboardingWizard(QDialog):
         lay = QVBoxLayout(p)
         lay.setSpacing(10)
 
-        h = QLabel("Prove WALCOM Hears You")
-        h.setStyleSheet("font-size: 17px; font-weight: 700;")
+        h = QLabel("VERIFY MICROPHONE INPUT")
+        h.setStyleSheet("font-size: 16px; font-weight: 700; letter-spacing: 0.8px;")
         lay.addWidget(h)
 
         self.mic_combo = QComboBox()
-        self.mic_combo.addItem("System default microphone", "")
+        self.mic_combo.addItem("SYSTEM DEFAULT MICROPHONE", "")
         for dev in list_devices("input"):
             self.mic_combo.addItem(dev, dev)
         lay.addWidget(self.mic_combo)
@@ -136,25 +144,29 @@ class OnboardingWizard(QDialog):
         self.meter.setRange(0, 100)
         self.meter.setValue(0)
         self.meter.setTextVisible(False)
-        self.meter.setFixedHeight(18)
+        self.meter.setFixedHeight(16)
         self.meter.setStyleSheet(
-            "QProgressBar { background:#1e293b; border:1px solid #334155; border-radius:8px; }"
-            "QProgressBar::chunk { background:#10b981; border-radius:7px; }"
+            "QProgressBar { background:#080808; border:1px solid #404040; border-radius:4px; }"
+            "QProgressBar::chunk { background:#ffffff; border-radius:3px; }"
         )
         lay.addWidget(self.meter)
 
         row = QHBoxLayout()
-        self.test_mic_btn = QPushButton("🎤 Test Microphone")
+        self.test_mic_btn = QPushButton("TEST MICROPHONE")
         self.test_mic_btn.clicked.connect(self._toggle_mic_probe)
         row.addWidget(self.test_mic_btn)
-        self.mic_status_lbl = QLabel("Click Test Microphone and say 'Hello'")
-        self.mic_status_lbl.setStyleSheet("color: #94a3b8; font-size: 12px;")
+        self.mic_status_lbl = QLabel("Click TEST MICROPHONE and speak normally")
+        self.mic_status_lbl.setStyleSheet("color: #a3a3a3; font-size: 12px;")
         row.addWidget(self.mic_status_lbl, 1)
         lay.addLayout(row)
 
-        self.wake_chk = QCheckBox('Enable local "Hey WALCOM" wake word (auto-sleeps when quiet)')
+        self.wake_chk = QCheckBox('ENABLE LOCAL "HEY WALCOM" WAKE WORD')
         self.wake_chk.setChecked(self.settings.wake_word_enabled)
         lay.addWidget(self.wake_chk)
+
+        self.gesture_chk = QCheckBox("ENABLE TOUCHLESS WEBCAM HAND GESTURES (LOCAL CPU)")
+        self.gesture_chk.setChecked(self.settings.webcam_gestures_enabled)
+        lay.addWidget(self.gesture_chk)
 
         lay.addStretch(1)
         self.stack.addWidget(p)
@@ -164,30 +176,33 @@ class OnboardingWizard(QDialog):
         lay = QVBoxLayout(p)
         lay.setSpacing(10)
 
-        h = QLabel("You're Ready to Go")
-        h.setStyleSheet("font-size: 17px; font-weight: 700;")
+        h = QLabel("STARTUP & BRIEFING PREFERENCES")
+        h.setStyleSheet("font-size: 16px; font-weight: 700; letter-spacing: 0.8px;")
         lay.addWidget(h)
 
         tips = QLabel(
-            "<b>Try saying right away:</b><br>"
-            "• <i>\"Open Notepad and type hello world\"</i><br>"
-            "• <i>\"Click Save\"</i> (clicks buttons in any app by name)<br>"
-            "• <i>\"Show mouse grid\"</i> (numbered 1–36 overlay for anything else)<br>"
-            "• <i>\"Start dictation\"</i> → speak freely → <i>\"Stop dictation\"</i><br>"
-            "• <i>\"Undo that\"</i> (reverses file & theme changes)<br>"
-            "• Press <b>Ctrl+Space</b> from inside any app."
+            "<b>VOICE COMMAND EXAMPLES:</b><br>"
+            "- <i>\"Play Jah Prayzah on YouTube\"</i><br>"
+            "- <i>\"Open Desktop/Biology.pdf and teach me\"</i><br>"
+            "- <i>\"Give me Zimbabwe news in education, agriculture, finance, tech, and mining\"</i><br>"
+            "- <i>\"Write a Word document on Desktop called Proposal\"</i><br>"
+            "- Press <b>Ctrl+Space</b> from inside any application."
         )
         tips.setWordWrap(True)
         tips.setStyleSheet(
-            "background:#162033; border:1px solid #26334d; border-radius:10px; padding:12px; font-size:12px;"
+            "background:#080808; border:1px solid #333333; border-radius:6px; padding:11px; font-size:12px;"
         )
         lay.addWidget(tips)
 
-        self.boot_chk = QCheckBox("Start WALCOM automatically when I sign in to Windows")
+        self.boot_chk = QCheckBox("START WALCOM AUTOMATICALLY WHEN WINDOWS SIGNS IN")
         self.boot_chk.setChecked(self.settings.start_on_boot)
         lay.addWidget(self.boot_chk)
 
-        self.crash_chk = QCheckBox("Save scrubbed local crash diagnostics to help fix bugs (optional)")
+        self.brief_chk = QCheckBox("RUN SECTOR NEWS & OPT-IN EMAIL BRIEFING ON STARTUP / LAPTOP WAKE")
+        self.brief_chk.setChecked(self.settings.briefing_on_wake)
+        lay.addWidget(self.brief_chk)
+
+        self.crash_chk = QCheckBox("SAVE SCRUBBED LOCAL CRASH DIAGNOSTICS (OPTIONAL)")
         self.crash_chk.setChecked(self.settings.crash_reports_opt_in)
         lay.addWidget(self.crash_chk)
 
@@ -206,16 +221,16 @@ class OnboardingWizard(QDialog):
                 device=dev,
             )
             self._test_mic.start()
-            self.test_mic_btn.setText("Stop Test")
-            self.mic_status_lbl.setText("Listening — speak normally…")
+            self.test_mic_btn.setText("STOP TEST")
+            self.mic_status_lbl.setText("LISTENING — SPEAK NOW...")
         except Exception as e:
-            self.mic_status_lbl.setText(f"Mic error: {e}")
+            self.mic_status_lbl.setText(f"MIC ERROR: {e}")
 
     def _stop_mic_probe(self) -> None:
         if self._test_mic is not None:
             self._test_mic.stop()
             self._test_mic = None
-        self.test_mic_btn.setText("🎤 Test Microphone")
+        self.test_mic_btn.setText("TEST MICROPHONE")
         self.meter.setValue(0)
 
     def _on_mic_level(self, lvl: float) -> None:
@@ -223,8 +238,8 @@ class OnboardingWizard(QDialog):
         self.meter.setValue(pct)
         if pct >= 12 and not self._mic_heard:
             self._mic_heard = True
-            self.mic_status_lbl.setStyleSheet("color: #10b981; font-weight: 700; font-size: 12px;")
-            self.mic_status_lbl.setText("✓ Microphone hears you loud and clear!")
+            self.mic_status_lbl.setStyleSheet("color: #ffffff; font-weight: 700; font-size: 12px;")
+            self.mic_status_lbl.setText("MICROPHONE SIGNAL VERIFIED")
 
     def _go_back(self) -> None:
         self._stop_mic_probe()
@@ -241,19 +256,21 @@ class OnboardingWizard(QDialog):
 
     def _set_step(self, idx: int) -> None:
         self.stack.setCurrentIndex(idx)
-        self.step_lbl.setText(f"Step {idx + 1} of 3")
+        self.step_lbl.setText(f"STEP {idx + 1} OF 3")
         self.back_btn.setVisible(idx > 0)
-        self.next_btn.setText("Finish & Start WALCOM" if idx == 2 else "Next →")
+        self.next_btn.setText("FINISH & LAUNCH WALCOM" if idx == 2 else "NEXT")
 
     def _finish(self) -> None:
         s = self.settings
         s.user_name = self.name_edit.text().strip()
         s.engine_mode = str(self.mode_combo.currentData() or "hybrid")
-        if self.key_edit.text().strip():
+        if self.key_edit.isVisible() and self.key_edit.text().strip():
             s.set_api_key(self.key_edit.text().strip())
         s.input_device = str(self.mic_combo.currentData() or "")
         s.wake_word_enabled = self.wake_chk.isChecked()
+        s.webcam_gestures_enabled = self.gesture_chk.isChecked()
         s.start_on_boot = self.boot_chk.isChecked()
+        s.briefing_on_wake = self.brief_chk.isChecked()
         s.crash_reports_opt_in = self.crash_chk.isChecked()
         s.onboarding_completed = True
         s.save()

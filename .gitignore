@@ -17,6 +17,7 @@ audit.jsonl
 *.log
 data/
 .local_data/
+walcom/_embedded_key.py
 
 # Build / installer artifacts
 build/

@@ -68,7 +68,14 @@ def match_reflex_command(text: str) -> tuple[str, dict[str, Any]] | None:
     if m:
         return ("set_brightness", {"level": int(m.group(1))})
 
-    # 7. Media playback
+    # 7. Media playback & direct YouTube playback
+    m = re.match(r"^play\s+(.+?)\s+on\s+youtube$", raw.strip(" .!?"), flags=re.IGNORECASE)
+    if m and m.group(1).strip():
+        return ("play_youtube", {"query": m.group(1).strip()})
+    if lower in ("next topic", "advance topic"):
+        return ("advance_study_topic", {"direction": "next"})
+    if lower in ("previous topic", "prior topic"):
+        return ("advance_study_topic", {"direction": "previous"})
     if lower in ("play", "pause", "play pause", "resume music", "pause music"):
         return ("media_control", {"action": "play_pause"})
     if lower in ("next track", "next song", "skip song", "skip track"):
