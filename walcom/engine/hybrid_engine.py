@@ -40,6 +40,7 @@ class HybridEngine:
     """Unified voice engine with Cloud <-> Offline automatic failover and local Wake Word."""
 
     RECOVERY_CHECK_SECONDS = 45.0
+    QUOTA_COOLDOWN_SECONDS = 900.0  # 15 min cooldown before re-probing Live WebSocket after 1011 quota error
 
     def __init__(self, settings: Settings, callbacks: EngineCallbacks | None = None) -> None:
         self.settings = settings
@@ -48,6 +49,7 @@ class HybridEngine:
         self._active: LiveEngine | OfflineEngine | None = None
         self._active_kind: str = "none"   # "cloud" | "offline" | "wake_standby" | "none"
         self._failed_over = False
+        self._quota_cooldown_until = 0.0
         self._stop_flag = threading.Event()
         self._monitor_thread: threading.Thread | None = None
         self._last_interaction = time.monotonic()
@@ -156,15 +158,20 @@ class HybridEngine:
         def on_status(state: str, detail: str = "") -> None:
             if state in ("speaking", "thinking"):
                 self._last_interaction = time.monotonic()
+            is_quota_err = any(
+                k in detail.lower() for k in ("exceeded your current quota", "resource_exhausted", "429", "quota")
+            )
             if (
                 backend == "cloud"
                 and state == "error"
-                and self.settings.engine_mode == "hybrid"
+                and (self.settings.engine_mode == "hybrid" or is_quota_err)
                 and "invalid gemini api key" not in detail.lower()
                 and not self._stop_flag.is_set()
             ):
+                if is_quota_err:
+                    self._quota_cooldown_until = time.monotonic() + self.QUOTA_COOLDOWN_SECONDS
                 threading.Thread(
-                    target=self._failover_to_offline, args=(detail,), daemon=True
+                    target=self._failover_to_offline, args=(detail, is_quota_err), daemon=True
                 ).start()
                 return
             if backend == "offline" and self._failed_over and state == "listening":
@@ -217,15 +224,20 @@ class HybridEngine:
             self._active = eng
         eng.start()
 
-    def _failover_to_offline(self, reason: str) -> None:
+    def _failover_to_offline(self, reason: str, is_quota: bool = False) -> None:
         with self._lock:
             if self._active_kind == "offline" or self._stop_flag.is_set():
                 return
-        log.warning("Cloud failed (%s) -> failing over to OfflineEngine", reason)
+        log.warning("Cloud Live failed (%s) -> failing over to Lite-Quota / Local Voice pipeline", reason)
+        msg = (
+            "Gemini Live audio quota reached — switched automatically to Lite-Quota Mode (Local Whisper + Gemini Flash-Lite)."
+            if is_quota
+            else "Cloud unreachable — switched automatically to Offline mode."
+        )
         self.cb.on_tool_event(
             "engine_failover",
             {"from": "cloud", "to": "offline"},
-            {"status": "done", "message": "Cloud unreachable — switched automatically to Offline mode."},
+            {"status": "done", "message": msg},
         )
         self._switch_to("offline", failed_over=True)
 
@@ -319,8 +331,9 @@ class HybridEngine:
             if (
                 kind == "offline"
                 and failed_over
-                and self.settings.engine_mode == "hybrid"
+                and self.settings.engine_mode in ("hybrid", "cloud")
                 and self.settings.api_key
+                and now >= self._quota_cooldown_until
                 and (now - last_probe) >= self.RECOVERY_CHECK_SECONDS
                 and (now - self._last_interaction) >= 8.0
             ):

@@ -12,15 +12,22 @@ from __future__ import annotations
 import collections
 import io
 import logging
+import os
 import re
 import sys
 import threading
 import urllib.request
+import warnings
 import wave
 from pathlib import Path
 from typing import Callable
 
 import numpy as np
+
+os.environ.setdefault("HF_HUB_DISABLE_SYMLINKS_WARNING", "1")
+os.environ.setdefault("HF_HUB_DISABLE_TELEMETRY", "1")
+warnings.filterwarnings("ignore", message=".*unauthenticated requests to the HF Hub.*")
+logging.getLogger("huggingface_hub").setLevel(logging.ERROR)
 
 from .. import paths
 from .audio_io import MIC_BLOCK, MIC_RATE, SPK_RATE

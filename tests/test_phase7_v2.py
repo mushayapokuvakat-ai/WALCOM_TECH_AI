@@ -404,3 +404,14 @@ def test_webcam_gesture_classifier_remote_word_draft_and_monochrome_ui(
         assert isinstance(sdlg.tabs.widget(ti), QScrollArea)
     sdlg.close()
     app.processEvents()
+
+
+def test_gemini_turn_agent_smart_declaration_budget(isolated_v2: Path) -> None:
+    from walcom.engine.gemini_turn import select_gemini_declarations
+
+    tools = load_all_tools()
+    decls = select_gemini_declarations(tools, "Play Jah Prayzah on YouTube and teach my PDF", max_tools=20)
+    names = {d["name"] for d in decls}
+    assert len(decls) <= 20
+    assert "play_youtube" in names
+    assert "start_document_tutor" in names

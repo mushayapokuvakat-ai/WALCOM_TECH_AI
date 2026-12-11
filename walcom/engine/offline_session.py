@@ -17,6 +17,7 @@ from ..settings import Settings
 from ..tools.apps import CATALOG
 from ..tools.base import Risk, load_all_tools
 from .audio_io import Microphone, Speaker
+from .gemini_turn import GeminiTurnAgent
 from .live_session import EngineCallbacks, _speak_local_notice
 from .local_reflex import match_reflex_command
 from .local_speech import LocalTTS, LocalWhisperSTT, SpeechSegmenter
@@ -48,6 +49,12 @@ class OfflineEngine:
         self._agent = OfflineChatAgent(
             base_url=settings.ollama_url,
             model=settings.ollama_model,
+            system_prompt_fn=lambda: build_prompt(self.settings.assistant_name, self.settings.user_name),
+            tools=self._tools,
+            run_tool_fn=self.gate.run,
+        )
+        self._cloud_turn_agent = GeminiTurnAgent(
+            api_key_fn=lambda: self.settings.api_key,
             system_prompt_fn=lambda: build_prompt(self.settings.assistant_name, self.settings.user_name),
             tools=self._tools,
             run_tool_fn=self.gate.run,
@@ -251,18 +258,23 @@ class OfflineEngine:
     def _refresh_listening_status(self) -> None:
         if not self.is_running:
             return
+        tier_lbl = (
+            f"Lite-Quota Mode ({self._cloud_turn_agent.last_model_used or 'gemini-2.5-flash-lite'})"
+            if (self.settings.engine_mode != "offline" and self.settings.api_key)
+            else f"Offline ({self.settings.ollama_model})"
+        )
         if self._speaker and self._speaker.is_active():
-            self.cb.on_status("speaking", "Speaking · Offline")
+            self.cb.on_status("speaking", f"SPEAKING | {tier_lbl.upper()}")
         elif self._sleeping:
-            self.cb.on_status("muted", f"Sleeping · Say 'Hey {self.settings.assistant_name}'")
+            self.cb.on_status("muted", f"SLEEPING | SAY 'HEY {self.settings.assistant_name.upper()}'")
         elif self.is_mic_open:
             if DICTATION.enabled:
-                self.cb.on_status("listening", "DICTATING (OFFLINE) — SAY 'STOP DICTATION'")
+                self.cb.on_status("listening", "DICTATING (LOCAL) — SAY 'STOP DICTATION'")
             else:
-                mode_lbl = "Hold Ctrl+Space" if self.settings.mic_mode == "ptt" else "Listening"
-                self.cb.on_status("listening", f"{mode_lbl} · Offline ({self.settings.ollama_model})")
+                mode_lbl = "HOLD CTRL+SPACE" if self.settings.mic_mode == "ptt" else "LISTENING"
+                self.cb.on_status("listening", f"{mode_lbl} | {tier_lbl.upper()}")
         else:
-            self.cb.on_status("muted", "Mic muted · Offline (Ctrl+Space)")
+            self.cb.on_status("muted", f"MIC MUTED | {tier_lbl.upper()}")
 
     # ── main worker loop ──────────────────────────────────────────────────
     def _worker_loop(self) -> None:
@@ -341,8 +353,8 @@ class OfflineEngine:
             self._refresh_listening_status()
 
     def _process_command(self, user_text: str, lang: str) -> None:
-        self.cb.on_status("thinking", "Thinking · Offline…")
-        # 1. Instant local reflex check (<10 ms, works even without Ollama!)
+        self.cb.on_status("thinking", "THINKING...")
+        # 1. Instant local reflex check (<10 ms, 0 quota, works without Ollama or internet!)
         reflex = match_reflex_command(user_text)
         if reflex is not None:
             tool_name, tool_args = reflex
@@ -352,7 +364,20 @@ class OfflineEngine:
             self._speak_reply(reply, lang)
             return
 
-        # 2. Full local LLM (Ollama / OpenAI-compatible server)
+        # 2. Low-Quota Gemini Flash-Lite / Flash REST fallback (when Live audio quota hit 1011!)
+        if self.settings.engine_mode != "offline" and self.settings.api_key:
+            try:
+                reply = self._cloud_turn_agent.run_turn(
+                    user_text,
+                    on_partial_text=lambda t: self.cb.on_transcript("assistant", t, False),
+                )
+                self.cb.on_transcript("assistant", reply, True)
+                self._speak_reply(reply, lang)
+                return
+            except Exception as cloud_err:
+                log.warning("GeminiTurnAgent fallback unavailable (%s) -> trying local Ollama", cloud_err)
+
+        # 3. Full 100% local LLM (Ollama / OpenAI-compatible server)
         try:
             reply = self._agent.run_turn(
                 user_text,
@@ -364,7 +389,7 @@ class OfflineEngine:
             err_msg = str(e)
             self.cb.on_transcript("assistant", err_msg, True)
             self._speak_reply(
-                "Offline brain isn't running yet. Direct commands like open app, volume, window snap, and dictation still work offline.",
+                "Cloud quota is exhausted and local Ollama is not running yet. Direct voice commands like open app, play on YouTube, volume, window snap, and dictation still work right now.",
                 lang,
             )
 

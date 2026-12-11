@@ -83,11 +83,12 @@ class LiveEngine:
         self._audio_queue: asyncio.Queue[bytes] | None = None
         self._text_queue: asyncio.Queue[str] | None = None
 
-        # Mic gating state
+        # Mic gating state + silence quota saver (stops streaming dead-air room silence)
         self._muted = False
         self._ptt_held = False
         self._resume_handle: str | None = None
         self._active_model: str = ""
+        self._voice_hangover_chunks = 0
 
     # ── public controls (thread-safe, called from UI or hotkey) ───────────
     @property
@@ -257,6 +258,17 @@ class LiveEngine:
             and self._pending_confirm is None
         ):
             return
+
+        # Quota-saver silence gate: in Always-Listening mode, only stream PCM frames
+        # while voice energy is present (+ 1.4 s trailing hangover so Gemini's turn-end VAD triggers cleanly).
+        if self.settings.mic_mode != "ptt" and self._pending_confirm is None:
+            if level >= 0.007:
+                self._voice_hangover_chunks = 35  # 35 * 40ms = 1.4s trailing silence
+            elif self._voice_hangover_chunks > 0:
+                self._voice_hangover_chunks -= 1
+            else:
+                return
+
         loop, q = self._loop, self._audio_queue
         if loop is not None and q is not None:
             loop.call_soon_threadsafe(self._enqueue_audio, pcm)
