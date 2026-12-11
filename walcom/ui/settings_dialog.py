@@ -4,17 +4,18 @@ from __future__ import annotations
 import threading
 
 from PySide6.QtCore import QObject, Qt, Signal
+from PySide6.QtGui import QGuiApplication
 from PySide6.QtWidgets import (
     QCheckBox,
     QComboBox,
     QDialog,
-    QDialogButtonBox,
     QFileDialog,
     QFormLayout,
     QHBoxLayout,
     QLabel,
     QLineEdit,
     QPushButton,
+    QScrollArea,
     QSpinBox,
     QTabWidget,
     QVBoxLayout,
@@ -80,11 +81,32 @@ class SettingsDialog(QDialog):
         self._sig.voice_done.connect(self._on_voice_done)
 
         self.setWindowTitle("WALCOM — SETTINGS")
-        self.setMinimumWidth(580)
+        self.setMinimumSize(580, 420)
         self.setModal(True)
 
+        screen = QGuiApplication.primaryScreen()
+        avail_h = screen.availableGeometry().height() if screen else 768
+        target_h = min(560, max(420, int(avail_h * 0.80)))
+        self.resize(620, target_h)
+
         root = QVBoxLayout(self)
-        root.setSpacing(10)
+        root.setContentsMargins(12, 10, 12, 12)
+        root.setSpacing(8)
+
+        # Pinned top bar with instant SAVE SETTINGS button (visible immediately without scrolling)
+        top_bar = QHBoxLayout()
+        hdr_lbl = QLabel("SYSTEM SETTINGS")
+        hdr_lbl.setStyleSheet("font-size: 13px; font-weight: 800; letter-spacing: 1.2px; color: #ffffff;")
+        top_cancel_btn = QPushButton("CANCEL")
+        top_cancel_btn.clicked.connect(self.reject)
+        top_save_btn = QPushButton("SAVE SETTINGS")
+        top_save_btn.setObjectName("sendBtn")
+        top_save_btn.clicked.connect(self._save_and_accept)
+        top_bar.addWidget(hdr_lbl)
+        top_bar.addStretch(1)
+        top_bar.addWidget(top_cancel_btn)
+        top_bar.addWidget(top_save_btn)
+        root.addLayout(top_bar)
 
         self.tabs = QTabWidget()
         root.addWidget(self.tabs, 1)
@@ -93,12 +115,30 @@ class SettingsDialog(QDialog):
         self._build_briefing_email_tab()
         self._build_gestures_remote_policy_tab()
 
-        buttons = QDialogButtonBox(
-            QDialogButtonBox.StandardButton.Save | QDialogButtonBox.StandardButton.Cancel
-        )
-        buttons.accepted.connect(self._save_and_accept)
-        buttons.rejected.connect(self.reject)
-        root.addWidget(buttons)
+        # Pinned bottom action bar (always stays inside window above taskbar)
+        foot_bar = QHBoxLayout()
+        scroll_hint = QLabel("SCROLL INSIDE EACH TAB FOR MORE OPTIONS")
+        scroll_hint.setStyleSheet("font-size: 10px; color: #737373; letter-spacing: 0.5px;")
+        cancel_btn = QPushButton("CANCEL")
+        cancel_btn.clicked.connect(self.reject)
+        save_btn = QPushButton("SAVE SETTINGS")
+        save_btn.setObjectName("sendBtn")
+        save_btn.setDefault(True)
+        save_btn.clicked.connect(self._save_and_accept)
+        foot_bar.addWidget(scroll_hint)
+        foot_bar.addStretch(1)
+        foot_bar.addWidget(cancel_btn)
+        foot_bar.addWidget(save_btn)
+        root.addLayout(foot_bar)
+
+    def _add_scrollable_tab(self, page: QWidget, title: str) -> None:
+        page.setStyleSheet("background-color: #000000;")
+        scroll = QScrollArea()
+        scroll.setWidgetResizable(True)
+        scroll.setHorizontalScrollBarPolicy(Qt.ScrollBarPolicy.ScrollBarAlwaysOff)
+        scroll.setVerticalScrollBarPolicy(Qt.ScrollBarPolicy.ScrollBarAsNeeded)
+        scroll.setWidget(page)
+        self.tabs.addTab(scroll, title)
 
     # ── Tab 1: Voice & Engine ─────────────────────────────────────────────
     def _build_engine_tab(self) -> None:
@@ -259,7 +299,7 @@ class SettingsDialog(QDialog):
         lay.addWidget(self.search_chk)
 
         lay.addStretch(1)
-        self.tabs.addTab(page, "VOICE & ENGINE")
+        self._add_scrollable_tab(page, "VOICE && ENGINE")
 
     # ── Tab 2: Startup Briefing & Strict Opt-In Email ─────────────────────
     def _build_briefing_email_tab(self) -> None:
@@ -342,7 +382,7 @@ class SettingsDialog(QDialog):
         lay.addLayout(e_form)
 
         lay.addStretch(1)
-        self.tabs.addTab(page, "BRIEFING & EMAIL")
+        self._add_scrollable_tab(page, "BRIEFING && EMAIL")
 
     # ── Tab 3: Gestures, Anywhere Remote & Institutional Policy ───────────
     def _build_gestures_remote_policy_tab(self) -> None:
@@ -409,7 +449,7 @@ class SettingsDialog(QDialog):
         lay.addWidget(self.crash_chk)
 
         lay.addStretch(1)
-        self.tabs.addTab(page, "GESTURES & POLICY")
+        self._add_scrollable_tab(page, "GESTURES && POLICY")
 
     # ── Helpers ───────────────────────────────────────────────────────────
     def _auto_fill_mail_hosts(self) -> None:

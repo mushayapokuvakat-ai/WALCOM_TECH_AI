@@ -87,6 +87,24 @@ QScrollArea {
     background: #000000;
     border: none;
 }
+QScrollBar:vertical {
+    background: #080808;
+    width: 10px;
+    margin: 0px;
+    border-left: 1px solid #1f1f1f;
+}
+QScrollBar::handle:vertical {
+    background: #ffffff;
+    min-height: 28px;
+    border-radius: 4px;
+    margin: 2px;
+}
+QScrollBar::add-line:vertical, QScrollBar::sub-line:vertical {
+    height: 0px;
+}
+QScrollBar::add-page:vertical, QScrollBar::sub-page:vertical {
+    background: #080808;
+}
 #feedContainer {
     background: #000000;
 }

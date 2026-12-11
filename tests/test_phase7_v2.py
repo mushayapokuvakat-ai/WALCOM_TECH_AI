@@ -394,4 +394,13 @@ def test_webcam_gesture_classifier_remote_word_draft_and_monochrome_ui(
     assert hud._hub_dialog.tabs.tabText(0) == "TUTOR"
     assert hud._hub_dialog.tabs.tabText(1) == "MAIL"
     hud.close()
+
+    from PySide6.QtWidgets import QScrollArea
+    from walcom.ui.settings_dialog import SettingsDialog
+
+    sdlg = SettingsDialog(pre_s)
+    assert sdlg.height() <= 560
+    for ti in range(sdlg.tabs.count()):
+        assert isinstance(sdlg.tabs.widget(ti), QScrollArea)
+    sdlg.close()
     app.processEvents()

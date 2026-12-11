@@ -282,7 +282,7 @@ class LiveEngine:
             self.cb.on_status("speaking", f"Speaking ({self._active_model})")
         elif self.is_mic_open:
             if DICTATION.enabled:
-                self.cb.on_status("listening", "✍ Dictating — say 'stop dictation' to exit")
+                self.cb.on_status("listening", "DICTATING — SAY 'STOP DICTATION' TO EXIT")
             else:
                 hint = "Hold Ctrl+Space" if self.settings.mic_mode == "ptt" else "Listening"
                 self.cb.on_status("listening", f"{hint} · {self._active_model}")
@@ -350,22 +350,23 @@ class LiveEngine:
 
         while not self._stop_flag.is_set():
             last_err: Exception | None = None
-            connected_once = False
+            connected_cleanly = False
+            quota_exhausted = False
             for model in candidates:
                 if self._stop_flag.is_set():
                     return
                 for rich in (True, False):
                     if self._stop_flag.is_set():
                         return
-                    self.cb.on_status("connecting", f"Connecting to {model}…")
+                    self.cb.on_status("connecting", f"Connecting to {model}...")
                     try:
                         cfg = self._build_config(rich=rich)
                         async with client.aio.live.connect(model=model, config=cfg) as session:
-                            connected_once = True
                             backoff = 1.5
                             self._active_model = model
                             self._refresh_listening_status()
                             await self._Pump(self, session).run()
+                        connected_cleanly = True
                         break
                     except Exception as e:
                         last_err = e
@@ -376,19 +377,25 @@ class LiveEngine:
                             self.cb.on_status("error", "Invalid Gemini API key — check Settings.")
                             self._stop_flag.set()
                             return
-                        # If the model itself wasn't found (404), skip straight to next candidate.
-                        if "404" in msg or "not found" in msg or "no longer available" in msg:
+                        # Model not found OR model quota exceeded -> immediately rotate to next candidate model!
+                        if any(
+                            tok in msg
+                            for tok in ("404", "not found", "no longer available", "exceeded your current quota", "resource_exhausted", "429")
+                        ):
+                            if "quota" in msg or "resource_exhausted" in msg or "429" in msg:
+                                quota_exhausted = True
                             break
                         # Otherwise if rich=True failed on config shape, retry with rich=False.
-                if connected_once:
+                if connected_cleanly:
                     break
 
             if self._stop_flag.is_set():
                 return
-            if not connected_once:
+            if not connected_cleanly:
                 err_txt = str(last_err) if last_err else "Could not reach Gemini Live."
                 self.cb.on_status("error", f"Connection failed: {err_txt[:120]}")
-                await asyncio.sleep(min(backoff, 15.0))
+                sleep_s = 15.0 if quota_exhausted else min(backoff, 15.0)
+                await asyncio.sleep(sleep_s)
                 backoff = min(backoff * 1.8, 15.0)
             else:
                 # Session ended normally (e.g. server go_away / timeout) -> seamless reconnect

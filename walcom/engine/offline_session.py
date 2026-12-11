@@ -257,7 +257,7 @@ class OfflineEngine:
             self.cb.on_status("muted", f"Sleeping · Say 'Hey {self.settings.assistant_name}'")
         elif self.is_mic_open:
             if DICTATION.enabled:
-                self.cb.on_status("listening", "✍ Dictating (Offline) — say 'stop dictation'")
+                self.cb.on_status("listening", "DICTATING (OFFLINE) — SAY 'STOP DICTATION'")
             else:
                 mode_lbl = "Hold Ctrl+Space" if self.settings.mic_mode == "ptt" else "Listening"
                 self.cb.on_status("listening", f"{mode_lbl} · Offline ({self.settings.ollama_model})")
