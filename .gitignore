@@ -15,8 +15,10 @@ env/
 settings.json
 audit.jsonl
 *.log
-data/
-.local_data/
+/data/
+!model_factory/data/
+.local_/data/
+!model_factory/data/
 walcom/_embedded_key.py
 
 # Build / installer artifacts

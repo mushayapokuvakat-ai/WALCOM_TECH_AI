@@ -1,0 +1,10 @@
+{
+  "total_examples": 1488,
+  "registered_tools": 103,
+  "covered_tools": 103,
+  "coverage_percent": 100.0,
+  "train_examples": 1368,
+  "val_examples": 120,
+  "train_file": "C:\\Users\\lenovo\\Downloads\\Mark-LVII-main\\walcom\\model_factory\\data\\walcom_sft_train.jsonl",
+  "val_file": "C:\\Users\\lenovo\\Downloads\\Mark-LVII-main\\walcom\\model_factory\\data\\walcom_sft_val.jsonl"
+}
