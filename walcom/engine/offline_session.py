@@ -21,6 +21,7 @@ from .gemini_turn import GeminiTurnAgent
 from .live_session import EngineCallbacks, _speak_local_notice
 from .local_reflex import match_reflex_command
 from .local_speech import LocalTTS, LocalWhisperSTT, SpeechSegmenter
+from .native_brain import NATIVE_BRAIN, resolve_active_gguf_path
 from .ollama_client import OfflineChatAgent
 from .prompt import build_prompt
 from .wake_word import match_wake_phrase
@@ -225,10 +226,14 @@ class OfflineEngine:
         if (
             self._speaker is not None
             and self._speaker.is_active()
-            and not self.settings.barge_in
             and self._pending_confirm is None
         ):
-            return
+            if self.settings.barge_in and level >= 0.032:
+                # Real-time voice interruption (barge-in): cut speech immediately when user speaks
+                self._cancel_tts.set()
+                self._speaker.flush()
+            elif not self.settings.barge_in:
+                return
 
         utt = self._segmenter.feed(pcm, level)
         if utt is not None:
@@ -258,11 +263,15 @@ class OfflineEngine:
     def _refresh_listening_status(self) -> None:
         if not self.is_running:
             return
-        tier_lbl = (
-            f"Lite-Quota Mode ({self._cloud_turn_agent.last_model_used or 'gemini-2.5-flash-lite'})"
-            if (self.settings.engine_mode != "offline" and self.settings.api_key)
-            else f"Offline ({self.settings.ollama_model})"
-        )
+        gguf = resolve_active_gguf_path(self.settings.native_model_path)
+        if self.settings.engine_mode == "walcom_core":
+            tier_lbl = f"WALCOM-Core ({gguf.stem if gguf else 'Auto-Setup'})"
+        elif self.settings.engine_mode != "offline" and self.settings.api_key:
+            tier_lbl = f"Lite-Quota ({self._cloud_turn_agent.last_model_used or 'gemini-2.5-flash-lite'})"
+        elif gguf is not None:
+            tier_lbl = f"WALCOM-Core ({gguf.stem})"
+        else:
+            tier_lbl = f"Offline ({self.settings.ollama_model})"
         if self._speaker and self._speaker.is_active():
             self.cb.on_status("speaking", f"SPEAKING | {tier_lbl.upper()}")
         elif self._sleeping:
@@ -352,6 +361,26 @@ class OfflineEngine:
             self._last_activity = time.monotonic()
             self._refresh_listening_status()
 
+    def _run_native_brain_turn(self, user_text: str) -> str:
+        base_url, model_id = NATIVE_BRAIN.ensure_started(
+            model_url=self.settings.native_model_url,
+            custom_path=self.settings.native_model_path,
+            on_progress=lambda st: self.cb.on_status("connecting", st),
+        )
+        self.cb.on_status("thinking", f"THINKING | WALCOM-CORE ({model_id.upper()})")
+        if self._agent.base_url != base_url:
+            self._agent = OfflineChatAgent(
+                base_url=base_url,
+                model=model_id,
+                system_prompt_fn=lambda: build_prompt(self.settings.assistant_name, self.settings.user_name),
+                tools=self._tools,
+                run_tool_fn=self.gate.run,
+            )
+        return self._agent.run_turn(
+            user_text,
+            on_partial_text=lambda t: self.cb.on_transcript("assistant", t, False),
+        )
+
     def _process_command(self, user_text: str, lang: str) -> None:
         self.cb.on_status("thinking", "THINKING...")
         # 1. Instant local reflex check (<10 ms, 0 quota, works without Ollama or internet!)
@@ -364,8 +393,21 @@ class OfflineEngine:
             self._speak_reply(reply, lang)
             return
 
-        # 2. Low-Quota Gemini Flash-Lite / Flash REST fallback (when Live audio quota hit 1011!)
-        if self.settings.engine_mode != "offline" and self.settings.api_key:
+        # 2. Dedicated Self-Owned WALCOM-Core Native Brain mode (Option A auto-download + embedded C++ llama.cpp)
+        if self.settings.engine_mode == "walcom_core":
+            try:
+                reply = self._run_native_brain_turn(user_text)
+                self.cb.on_transcript("assistant", reply, True)
+                self._speak_reply(reply, lang)
+                return
+            except Exception as nb_err:
+                err_msg = f"WALCOM-Core setup/inference error: {nb_err}"
+                self.cb.on_transcript("assistant", err_msg, True)
+                self._speak_reply("I couldn't start the local WALCOM Core model yet. Check your internet for the one-time model download or import a GGUF file in Settings.", lang)
+                return
+
+        # 3. Low-Quota Gemini Flash-Lite / Flash REST fallback (when in Hybrid / Cloud / Lite-Cloud)
+        if self.settings.engine_mode not in ("offline", "walcom_core") and self.settings.api_key:
             try:
                 reply = self._cloud_turn_agent.run_turn(
                     user_text,
@@ -375,9 +417,19 @@ class OfflineEngine:
                 self._speak_reply(reply, lang)
                 return
             except Exception as cloud_err:
-                log.warning("GeminiTurnAgent fallback unavailable (%s) -> trying local Ollama", cloud_err)
+                log.warning("GeminiTurnAgent fallback unavailable (%s) -> trying local brain", cloud_err)
 
-        # 3. Full 100% local LLM (Ollama / OpenAI-compatible server)
+        # 4. If a WALCOM-Core .gguf model is already downloaded locally, use it automatically before external Ollama!
+        if resolve_active_gguf_path(self.settings.native_model_path) is not None:
+            try:
+                reply = self._run_native_brain_turn(user_text)
+                self.cb.on_transcript("assistant", reply, True)
+                self._speak_reply(reply, lang)
+                return
+            except Exception as nb_err:
+                log.warning("Embedded GGUF fallback failed (%s) -> trying external Ollama", nb_err)
+
+        # 5. Full 100% local external LLM (Ollama / OpenAI-compatible server)
         try:
             reply = self._agent.run_turn(
                 user_text,
@@ -389,7 +441,7 @@ class OfflineEngine:
             err_msg = str(e)
             self.cb.on_transcript("assistant", err_msg, True)
             self._speak_reply(
-                "Cloud quota is exhausted and local Ollama is not running yet. Direct voice commands like open app, play on YouTube, volume, window snap, and dictation still work right now.",
+                "Local brain is not downloaded yet. Open Settings and click Download WALCOM-Core Brain or select WALCOM-Core mode.",
                 lang,
             )
 

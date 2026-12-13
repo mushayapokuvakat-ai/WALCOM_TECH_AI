@@ -104,9 +104,12 @@ class OnboardingWizard(QDialog):
         form.addRow("HOME CITY:", self.city_edit)
 
         self.mode_combo = QComboBox()
-        self.mode_combo.addItem("HYBRID: CLOUD + AUTOMATIC OFFLINE FALLBACK", "hybrid")
-        self.mode_combo.addItem("CLOUD ONLY (GEMINI LIVE)", "cloud")
-        self.mode_combo.addItem("OFFLINE ONLY (100% LOCAL)", "offline")
+        self.mode_combo.addItem("WALCOM-CORE NATIVE BRAIN (SELF-OWNED LOCAL VOICE — ZERO API KEY)", "walcom_core")
+        self.mode_combo.addItem("HYBRID: CLOUD + AUTOMATIC LOCAL FALLBACK", "hybrid")
+        self.mode_combo.addItem("LITE-QUOTA CLOUD (WHISPER + GEMINI FLASH-LITE)", "lite_cloud")
+        self.mode_combo.addItem("OFFLINE ONLY (EXTERNAL OLLAMA)", "offline")
+        cur_m = next((i for i in range(self.mode_combo.count()) if self.mode_combo.itemData(i) == self.settings.engine_mode), 1)
+        self.mode_combo.setCurrentIndex(cur_m)
         form.addRow("AI ENGINE:", self.mode_combo)
 
         has_preconfigured_key = bool(self.settings.api_key)

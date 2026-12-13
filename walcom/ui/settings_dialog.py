@@ -26,6 +26,13 @@ from .. import secrets
 from ..email_client import infer_mail_servers
 from ..engine.audio_io import list_devices
 from ..engine.local_speech import download_piper_voice, find_cached_piper_voice
+from ..engine.native_brain import (
+    DEFAULT_CORE_GGUF_URL,
+    ensure_llama_server_binary,
+    ensure_walcom_core_gguf,
+    import_local_gguf,
+    resolve_active_gguf_path,
+)
 from ..engine.ollama_client import (
     DEFAULT_OLLAMA_URL,
     RECOMMENDED_CPU_MODEL,
@@ -43,10 +50,11 @@ from ..settings import (
 from ..startup import set_autostart
 
 ENGINE_MODES = [
-    ("hybrid", "HYBRID: CLOUD + AUTOMATIC LITE/OFFLINE FALLBACK"),
+    ("walcom_core", "WALCOM-CORE NATIVE BRAIN (SELF-OWNED .GGUF — ZERO API KEY / ZERO LIMITS)"),
+    ("hybrid", "HYBRID: CLOUD + AUTOMATIC LITE/LOCAL FALLBACK"),
     ("lite_cloud", "LITE-QUOTA CLOUD (LOCAL WHISPER + GEMINI FLASH-LITE — 1,000+ TURNS/DAY)"),
     ("cloud", "CLOUD LIVE AUDIO (GEMINI LIVE WEBSOCKET)"),
-    ("offline", "OFFLINE ONLY (100% LOCAL — WHISPER + OLLAMA)"),
+    ("offline", "OFFLINE ONLY (EXTERNAL OLLAMA SERVER)"),
 ]
 
 MIC_MODES = [
@@ -71,6 +79,8 @@ CPU_OLLAMA_PRESETS = [
 class _DialogSignals(QObject):
     probe_done = Signal(bool, str)
     voice_done = Signal(bool, str)
+    core_progress = Signal(str)
+    core_done = Signal(bool, str)
 
 
 class SettingsDialog(QDialog):
@@ -80,6 +90,8 @@ class SettingsDialog(QDialog):
         self._sig = _DialogSignals()
         self._sig.probe_done.connect(self._on_probe_done)
         self._sig.voice_done.connect(self._on_voice_done)
+        self._sig.core_progress.connect(self._on_core_progress)
+        self._sig.core_done.connect(self._on_core_done)
 
         self.setWindowTitle("WALCOM — SETTINGS")
         self.setMinimumSize(580, 420)
@@ -166,9 +178,36 @@ class SettingsDialog(QDialog):
         self.engine_combo = QComboBox()
         for code, label in ENGINE_MODES:
             self.engine_combo.addItem(label, code)
-        e_idx = next((i for i, (c, _) in enumerate(ENGINE_MODES) if c == self.settings.engine_mode), 0)
+        e_idx = next((i for i, (c, _) in enumerate(ENGINE_MODES) if c == self.settings.engine_mode), 1)
         self.engine_combo.setCurrentIndex(e_idx)
         form.addRow("AI ENGINE:", self.engine_combo)
+
+        # Self-Owned WALCOM-Core Native Brain (Option A Auto-Download + Local/USB .gguf Import)
+        active_gguf = resolve_active_gguf_path(self.settings.native_model_path)
+        core_btn_row = QHBoxLayout()
+        self.dl_core_btn = QPushButton(
+            f"READY: {active_gguf.name[:24]}" if active_gguf else "AUTO-DOWNLOAD WALCOM-CORE (~1.9 GB)"
+        )
+        self.dl_core_btn.clicked.connect(self._download_walcom_core_brain)
+        self.import_core_btn = QPushButton("IMPORT .GGUF FILE")
+        self.import_core_btn.clicked.connect(self._import_gguf_file)
+        core_btn_row.addWidget(self.dl_core_btn, 1)
+        core_btn_row.addWidget(self.import_core_btn)
+        form.addRow("WALCOM-CORE BRAIN:", core_btn_row)
+
+        self.core_url_edit = QLineEdit(self.settings.native_model_url)
+        self.core_url_edit.setPlaceholderText(f"Optional Hugging Face GGUF URL (default: {DEFAULT_CORE_GGUF_URL[:48]}...)")
+        form.addRow("WALCOM-CORE URL:", self.core_url_edit)
+
+        self._imported_gguf_path = self.settings.native_model_path
+        self.core_status_lbl = QLabel(
+            f"ACTIVE LOCAL GGUF: {active_gguf}"
+            if active_gguf
+            else "NO API KEY NEEDED: Click AUTO-DOWNLOAD WALCOM-CORE once or import your fine-tuned .gguf file."
+        )
+        self.core_status_lbl.setWordWrap(True)
+        self.core_status_lbl.setStyleSheet("font-size: 11px; color: #a3a3a3;")
+        form.addRow("", self.core_status_lbl)
 
         # Only populate api_key_edit with user's own DPAPI key (never expose bundled EXE fallback key in UI!)
         user_own_key = secrets.unprotect(self.settings.api_key_token)
@@ -512,11 +551,75 @@ class SettingsDialog(QDialog):
             self.dl_voice_btn.setText("RETRY NEURAL VOICE")
             self.probe_lbl.setText(msg)
 
+    def _download_walcom_core_brain(self) -> None:
+        self.dl_core_btn.setEnabled(False)
+        self.core_status_lbl.setText("PREPARING EMBEDDED C++ RUNTIME & WALCOM-CORE MODEL...")
+        custom_url = self.core_url_edit.text().strip()
+
+        def _work() -> None:
+            try:
+                ensure_llama_server_binary(on_progress=lambda m: self._sig.core_progress.emit(m))
+                gguf = ensure_walcom_core_gguf(
+                    model_url=custom_url,
+                    custom_path=self._imported_gguf_path,
+                    on_progress=lambda m: self._sig.core_progress.emit(m),
+                )
+                self._sig.core_done.emit(True, str(gguf))
+            except Exception as e:
+                self._sig.core_done.emit(False, str(e))
+
+        threading.Thread(target=_work, name="walcom-core-dl", daemon=True).start()
+
+    def _on_core_progress(self, msg: str) -> None:
+        self.core_status_lbl.setStyleSheet("font-size: 11px; color: #ffffff;")
+        self.core_status_lbl.setText(msg)
+
+    def _on_core_done(self, ok: bool, detail: str) -> None:
+        self.dl_core_btn.setEnabled(True)
+        if ok:
+            from pathlib import Path
+
+            p = Path(detail)
+            self._imported_gguf_path = str(p)
+            self.dl_core_btn.setText(f"READY: {p.name[:24]}")
+            self.core_status_lbl.setStyleSheet("font-size: 11px; color: #ffffff; font-weight: 700;")
+            self.core_status_lbl.setText(f"WALCOM-CORE READY: {p.name} (SELECT 'WALCOM-CORE NATIVE BRAIN' ABOVE & SAVE)")
+            idx = self.engine_combo.findData("walcom_core")
+            if idx >= 0:
+                self.engine_combo.setCurrentIndex(idx)
+        else:
+            self.dl_core_btn.setText("RETRY WALCOM-CORE DOWNLOAD")
+            self.core_status_lbl.setStyleSheet("font-size: 11px; color: #a3a3a3;")
+            self.core_status_lbl.setText(f"DOWNLOAD FAILED: {detail}")
+
+    def _import_gguf_file(self) -> None:
+        fp, _ = QFileDialog.getOpenFileName(
+            self,
+            "SELECT FINE-TUNED WALCOM-CORE .GGUF MODEL",
+            "",
+            "GGUF Models (*.gguf);;All Files (*.*)",
+        )
+        if not fp:
+            return
+        try:
+            dest = import_local_gguf(fp)
+            self._imported_gguf_path = str(dest)
+            self.dl_core_btn.setText(f"READY: {dest.name[:24]}")
+            self.core_status_lbl.setStyleSheet("font-size: 11px; color: #ffffff; font-weight: 700;")
+            self.core_status_lbl.setText(f"IMPORTED GGUF: {dest.name}")
+            idx = self.engine_combo.findData("walcom_core")
+            if idx >= 0:
+                self.engine_combo.setCurrentIndex(idx)
+        except Exception as e:
+            self.core_status_lbl.setText(f"IMPORT FAILED: {e}")
+
     def _save_and_accept(self) -> None:
         s = self.settings
         s.active_pack = str(self.pack_combo.currentData() or "general")
         s.preferred_language = str(self.lang_combo.currentData() or "auto")
         s.engine_mode = str(self.engine_combo.currentData() or "hybrid")
+        s.native_model_url = self.core_url_edit.text().strip()
+        s.native_model_path = self._imported_gguf_path.strip()
         typed_key = self.api_key_edit.text().strip()
         if typed_key or secrets.unprotect(s.api_key_token):
             s.set_api_key(typed_key)

@@ -51,6 +51,7 @@ from ..dictation import DICTATION
 from ..email_client import EMAILS
 from ..engine.hybrid_engine import HybridEngine
 from ..engine.live_session import EngineCallbacks, _speak_local_notice
+from ..engine.native_brain import NATIVE_BRAIN
 from ..gestures import WebcamGestureWatcher
 from ..hotkey import GlobalHotkey
 from ..remote import PhoneDashboardServer
@@ -773,16 +774,11 @@ class WalcomHUD(QMainWindow):
             return
         if self.settings.auto_check_updates and self.settings.update_repo:
             threading.Thread(target=self._check_updates_bg, name="walcom-updater", daemon=True).start()
-        if self.settings.engine_mode in ("offline", "hybrid") and (
-            self.settings.engine_mode == "offline" or self.settings.api_key
-        ):
-            self.engine.start()
-            QTimer.singleShot(2800, self._maybe_trigger_wake_briefing)
-        elif self.settings.api_key:
+        if self.settings.engine_mode in ("offline", "walcom_core") or self.settings.api_key:
             self.engine.start()
             QTimer.singleShot(2800, self._maybe_trigger_wake_briefing)
         else:
-            self._on_status("error", "OPEN SETTINGS TO CONFIGURE CLOUD KEY OR OFFLINE ENGINE")
+            self._on_status("error", "OPEN SETTINGS TO ENABLE WALCOM-CORE BRAIN OR CONFIGURE KEY")
             self.open_settings()
 
     # ── Windows Lid-Open / Laptop Wake Briefing Detection ─────────────────
@@ -907,7 +903,7 @@ class WalcomHUD(QMainWindow):
         if self.engine.is_running:
             self.engine.stop()
         else:
-            if self.settings.engine_mode == "cloud" and not self.settings.api_key:
+            if self.settings.engine_mode in ("cloud", "lite_cloud") and not self.settings.api_key:
                 self.open_settings()
                 return
             self.engine.start()
@@ -1219,4 +1215,5 @@ class WalcomHUD(QMainWindow):
         self.grid_overlay.close()
         self.hotkey.stop()
         self.engine.stop()
+        NATIVE_BRAIN.stop()
         super().closeEvent(ev)

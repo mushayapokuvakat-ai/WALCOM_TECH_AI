@@ -88,6 +88,8 @@ class Settings:
     guided_learning_only: bool = False      # Institutional anti-cheating Socratic coach lock
     company_kb_folder: str = ""             # Local folder of PDFs/DOCX SOPs for voice Q&A
     webcam_gestures_enabled: bool = False   # Touchless local CPU hand/motion gesture control
+    native_model_url: str = ""              # Option-A Hugging Face GGUF auto-download URL for WALCOM-Core
+    native_model_path: str = ""             # Custom/imported local .gguf path for WALCOM-Core
     api_key_token: str = field(default="", repr=False)
 
     # ── Secrets (encrypted at rest via DPAPI, with packaged fallback) ────

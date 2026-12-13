@@ -82,7 +82,7 @@ class HybridEngine:
             self._last_interaction = time.monotonic()
 
             mode = self.settings.engine_mode
-            if self.settings.wake_word_enabled and self.settings.mic_mode != "ptt" and mode != "offline":
+            if self.settings.wake_word_enabled and self.settings.mic_mode != "ptt" and mode not in ("offline", "walcom_core"):
                 self._enter_wake_standby()
             else:
                 self._start_preferred_backend()
@@ -192,7 +192,7 @@ class HybridEngine:
 
     def _start_preferred_backend(self) -> None:
         mode = self.settings.engine_mode
-        if mode in ("offline", "lite_cloud"):
+        if mode in ("offline", "lite_cloud", "walcom_core"):
             self._switch_to("offline", failed_over=False)
             return
         if mode == "hybrid" and (not self.settings.api_key or not is_cloud_reachable()):
