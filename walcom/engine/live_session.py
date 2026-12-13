@@ -359,12 +359,21 @@ class LiveEngine:
         client = genai.Client(api_key=self.settings.api_key)
         candidates = self.settings.model_candidates()
         backoff = 1.5
+        quota_blocked_until: dict[str, float] = {}
 
         while not self._stop_flag.is_set():
             last_err: Exception | None = None
             connected_cleanly = False
             quota_exhausted = False
-            for model in candidates:
+            now_m = time.monotonic()
+            active_candidates = [m for m in candidates if now_m >= quota_blocked_until.get(m, 0.0)]
+            if not active_candidates:
+                # All Live audio models are currently in quota cooldown -> trigger immediate Lite-Quota failover
+                self.cb.on_status("error", "Connection failed: Gemini Live audio quota exceeded on all preview models.")
+                await asyncio.sleep(15.0)
+                continue
+
+            for model in active_candidates:
                 if self._stop_flag.is_set():
                     return
                 for rich in (True, False):
@@ -383,19 +392,23 @@ class LiveEngine:
                     except Exception as e:
                         last_err = e
                         msg = str(e).lower()
-                        log.warning("connect/session error on %s (rich=%s): %s", model, rich, e)
                         # Bad API key: stop immediately instead of cycling models.
                         if "api_key_invalid" in msg or "api key not valid" in msg or "401" in msg:
                             self.cb.on_status("error", "Invalid Gemini API key — check Settings.")
                             self._stop_flag.set()
                             return
-                        # Model not found OR model quota exceeded -> immediately rotate to next candidate model!
+                        # Model quota exceeded -> quarantine this model for 15 min & rotate immediately!
                         if any(
                             tok in msg
-                            for tok in ("404", "not found", "no longer available", "exceeded your current quota", "resource_exhausted", "429")
+                            for tok in ("exceeded your current quota", "resource_exhausted", "429", "quota")
                         ):
-                            if "quota" in msg or "resource_exhausted" in msg or "429" in msg:
-                                quota_exhausted = True
+                            quota_blocked_until[model] = time.monotonic() + 900.0
+                            quota_exhausted = True
+                            log.info("Live quota reached on %s; rotating to fallback model.", model)
+                            break
+                        log.warning("connect/session error on %s (rich=%s): %s", model, rich, e)
+                        if any(tok in msg for tok in ("404", "not found", "no longer available")):
+                            quota_blocked_until[model] = time.monotonic() + 3600.0
                             break
                         # Otherwise if rich=True failed on config shape, retry with rich=False.
                 if connected_cleanly:
@@ -434,12 +447,17 @@ class LiveEngine:
                 _done, pending = await asyncio.wait(tasks, return_when=asyncio.FIRST_COMPLETED)
                 for p in pending:
                     p.cancel()
+                if pending:
+                    await asyncio.gather(*pending, return_exceptions=True)
                 for d in _done:
                     if not d.cancelled() and d.exception():
                         raise d.exception()  # type: ignore[misc]
             finally:
-                for t in list(self._tool_tasks):
+                rem = list(self._tool_tasks)
+                for t in rem:
                     t.cancel()
+                if rem:
+                    await asyncio.gather(*rem, return_exceptions=True)
 
         async def _send_audio_loop(self) -> None:
             q = self.eng._audio_queue

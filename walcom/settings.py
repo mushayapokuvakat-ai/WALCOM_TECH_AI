@@ -9,11 +9,11 @@ from dataclasses import asdict, dataclass, field, fields
 
 from . import paths, secrets
 
-DEFAULT_MODEL = "gemini-3.1-flash-live-preview"
+DEFAULT_MODEL = "gemini-2.5-flash-native-audio-preview-12-2025"
 FALLBACK_MODELS = [
-    "gemini-3.1-flash-live-preview",
     "gemini-2.5-flash-native-audio-preview-12-2025",
     "gemini-live-2.5-flash-preview",
+    "gemini-3.1-flash-live-preview",
 ]
 VOICES = ["Puck", "Charon", "Kore", "Fenrir", "Aoede", "Leda", "Orus", "Zephyr"]
 WHISPER_MODELS = ["tiny", "base", "small"]

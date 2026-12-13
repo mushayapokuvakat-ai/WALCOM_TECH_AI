@@ -192,7 +192,7 @@ class HybridEngine:
 
     def _start_preferred_backend(self) -> None:
         mode = self.settings.engine_mode
-        if mode == "offline":
+        if mode in ("offline", "lite_cloud"):
             self._switch_to("offline", failed_over=False)
             return
         if mode == "hybrid" and (not self.settings.api_key or not is_cloud_reachable()):

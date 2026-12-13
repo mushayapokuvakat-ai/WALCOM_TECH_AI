@@ -43,8 +43,9 @@ from ..settings import (
 from ..startup import set_autostart
 
 ENGINE_MODES = [
-    ("hybrid", "HYBRID: CLOUD + AUTOMATIC OFFLINE FALLBACK"),
-    ("cloud", "CLOUD ONLY (GEMINI LIVE)"),
+    ("hybrid", "HYBRID: CLOUD + AUTOMATIC LITE/OFFLINE FALLBACK"),
+    ("lite_cloud", "LITE-QUOTA CLOUD (LOCAL WHISPER + GEMINI FLASH-LITE — 1,000+ TURNS/DAY)"),
+    ("cloud", "CLOUD LIVE AUDIO (GEMINI LIVE WEBSOCKET)"),
     ("offline", "OFFLINE ONLY (100% LOCAL — WHISPER + OLLAMA)"),
 ]
 
