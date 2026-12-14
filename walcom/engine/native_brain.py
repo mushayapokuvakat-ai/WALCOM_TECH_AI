@@ -38,7 +38,43 @@ DEFAULT_CORE_GGUF_URL = (
 )
 DEFAULT_CORE_FILENAME = "walcom-core-3b-q4_k_m.gguf"
 
-LLAMA_CPP_RELEASES_API = "https://api.github.com/repos/ggml-org/llama.cpp/releases/latest"
+LLAMA_CPP_RELEASES_API = "https://api.github.com/repos/ggml-org/llama.cpp/releases?per_page=8"
+
+
+def _select_win_cpu_x64_asset(releases_payload: object) -> tuple[str, str]:
+    """Find the best Windows x64 CPU zip asset across recent llama.cpp releases.
+
+    Handles both modern naming (`llama-bXXXX-bin-win-x64.zip`) and legacy naming
+    (`llama-bXXXX-bin-win-cpu-x64.zip`), and skips brand-new tags whose CI builds
+    haven't finished uploading Windows artifacts yet.
+    """
+    gpu_or_other_arch = ("cuda", "cudart", "vulkan", "sycl", "hip", "rocm", "opencl", "kompute", "arm64", "clblast")
+    releases = releases_payload if isinstance(releases_payload, list) else [releases_payload]
+    for rel in releases:
+        if not isinstance(rel, dict):
+            continue
+        assets = rel.get("assets") or []
+        # Pass 1: exact canonical names (`-bin-win-x64.zip` or `-bin-win-cpu-x64.zip`)
+        for a in assets:
+            raw_name = str(a.get("name") or "")
+            nm = raw_name.lower()
+            url = str(a.get("browser_download_url") or "")
+            if url and (nm.endswith("-bin-win-x64.zip") or nm.endswith("-bin-win-cpu-x64.zip")):
+                return url, raw_name
+        # Pass 2: any Windows x64 CPU zip (e.g. avx2 / noavx) excluding GPU & ARM64 builds
+        for a in assets:
+            raw_name = str(a.get("name") or "")
+            nm = raw_name.lower()
+            url = str(a.get("browser_download_url") or "")
+            if (
+                url
+                and nm.endswith(".zip")
+                and "win" in nm
+                and "x64" in nm
+                and not any(bad in nm for bad in gpu_or_other_arch)
+            ):
+                return url, raw_name
+    return "", ""
 
 
 def native_models_dir() -> Path:
@@ -153,20 +189,11 @@ def ensure_llama_server_binary(
     with httpx.Client(timeout=15.0, follow_redirects=True) as client:
         r = client.get(LLAMA_CPP_RELEASES_API, headers={"Accept": "application/vnd.github+json"})
         r.raise_for_status()
-        assets = r.json().get("assets") or []
+        payload = r.json()
 
-    # Prefer win-cpu-x64 zip (runs on every x64 Windows laptop with zero GPU driver requirement)
-    chosen_url = ""
-    chosen_name = "llama-win-cpu-x64.zip"
-    for a in assets:
-        nm = str(a.get("name") or "").lower()
-        if nm.endswith(".zip") and "win" in nm and "x64" in nm and ("cpu" in nm or "avx2" in nm):
-            chosen_url = str(a.get("browser_download_url") or "")
-            chosen_name = str(a.get("name") or chosen_name)
-            break
-
+    chosen_url, chosen_name = _select_win_cpu_x64_asset(payload)
     if not chosen_url:
-        raise RuntimeError("Could not locate Windows x64 CPU asset in llama.cpp latest release.")
+        raise RuntimeError("Could not locate Windows x64 CPU asset in recent llama.cpp releases.")
 
     zip_dest = llama_bin_dir() / chosen_name
     _stream_download(chosen_url, zip_dest, "C++ VOICE BRAIN RUNTIME", on_progress, cancel_event)

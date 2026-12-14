@@ -11,6 +11,7 @@ import pytest
 from model_factory.generate_dataset import build_training_records
 from walcom.engine.native_brain import (
     DEFAULT_CORE_GGUF_URL,
+    _select_win_cpu_x64_asset,
     import_local_gguf,
     native_models_dir,
     resolve_active_gguf_path,
@@ -91,3 +92,21 @@ def test_native_brain_gguf_import_resolution_and_settings_ui(
     assert "READY:" in dlg.dl_core_btn.text()
     dlg.close()
     app.processEvents()
+
+
+def test_llama_cpp_release_asset_selector_handles_modern_naming_and_ci_in_progress() -> None:
+    fake_releases = [
+        {"tag_name": "b8501", "assets": []},  # brand-new tag still compiling on GitHub Actions
+        {
+            "tag_name": "b8500",
+            "assets": [
+                {"name": "llama-b8500-bin-win-cuda-12.4-x64.zip", "browser_download_url": "https://example/cuda.zip"},
+                {"name": "llama-b8500-bin-win-vulkan-x64.zip", "browser_download_url": "https://example/vulkan.zip"},
+                {"name": "llama-b8500-bin-win-arm64.zip", "browser_download_url": "https://example/arm64.zip"},
+                {"name": "llama-b8500-bin-win-x64.zip", "browser_download_url": "https://example/win-x64.zip"},
+            ],
+        },
+    ]
+    url, name = _select_win_cpu_x64_asset(fake_releases)
+    assert name == "llama-b8500-bin-win-x64.zip"
+    assert url == "https://example/win-x64.zip"
