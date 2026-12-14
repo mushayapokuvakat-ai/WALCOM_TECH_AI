@@ -9,6 +9,7 @@
 
 | Feature | What WALCOM `v2.0.0` Does |
 |---|---|
+| **Self-Owned `WALCOM-Core-3B` Native Brain** | Fine-tuned across 100% of WALCOM's `103` tools (`engten/walcom-core-3b-gguf`) and powered by an embedded C++ `llama.cpp` runtime + `faster-whisper` + `piper-tts` / Windows SAPI — **zero API key required, zero third-party rate limits, and zero Ollama install needed**. |
 | **Pure Monochrome 60-FPS Gesture UI** | High-contrast `#000000` / `#FFFFFF` typographic HUD with a procedural 60-FPS `QPainter` waveform/orbital canvas and optional **local CPU webcam hand-gesture control** (`PALM_HOLD` = Mute/Pause, `SWIPE_RIGHT` / `SWIPE_LEFT` = Next/Previous Study Topic or Media Track). |
 | **Real-Time Student Document Tutor** | Upload any **`.pdf`, `.docx`, `.pptx`, `.txt`, or `.md`** via **`UPLOAD & TEACH`** (or ask by voice). WALCOM extracts every topic into a structured syllabus, teaches each topic aloud step-by-step, answers live interruptions and questions, generates **Practice Quizzes**, and exports **Word (`.docx`) Revision Notes**. |
 | **Strict Opt-In Email Reader & Draft Compiler** | **OFF by default** (`email_access_consent = False`). Only when explicitly enabled in **SETTINGS -> BRIEFING & EMAIL**, WALCOM reads unread emails (IMAP/SMTP for Gmail, Outlook/365, Yahoo, `.co.zw` / `.ac.zw` servers + Classic Outlook Desktop MAPI), compiles replies or forwards, asks you for revisions, and sends **only after your confirmation**. |

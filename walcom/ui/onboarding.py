@@ -112,7 +112,7 @@ class OnboardingWizard(QDialog):
         self.mode_combo.setCurrentIndex(cur_m)
         form.addRow("AI ENGINE:", self.mode_combo)
 
-        has_preconfigured_key = bool(self.settings.api_key)
+        has_preconfigured_key = bool(self.settings.api_key) or self.settings.engine_mode == "walcom_core"
         self.key_edit = QLineEdit("" if has_preconfigured_key else self.settings.api_key)
         self.key_edit.setEchoMode(QLineEdit.EchoMode.Password)
         self.key_edit.setPlaceholderText("Gemini API key (AIza...)")

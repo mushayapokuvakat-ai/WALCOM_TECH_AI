@@ -10,6 +10,7 @@ import pytest
 
 from model_factory.generate_dataset import build_training_records
 from walcom.engine.native_brain import (
+    DEFAULT_CORE_GGUF_URL,
     import_local_gguf,
     native_models_dir,
     resolve_active_gguf_path,
@@ -63,6 +64,8 @@ def test_colab_kaggle_gguf_notebook_is_valid_jupyter_json() -> None:
 def test_native_brain_gguf_import_resolution_and_settings_ui(
     isolated_p8: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
+    assert DEFAULT_CORE_GGUF_URL == "https://huggingface.co/engten/walcom-core-3b-gguf/resolve/main/walcom-core-3b-q4_k_m.gguf"
+    assert Settings().engine_mode == "walcom_core"
     assert resolve_active_gguf_path() is None
 
     # Simulate a >10 MB quantized GGUF file imported from user's Downloads / USB

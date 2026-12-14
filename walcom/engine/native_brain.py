@@ -32,9 +32,9 @@ log = logging.getLogger("walcom.native_brain")
 
 CREATE_NO_WINDOW = 0x08000000 if sys.platform == "win32" else 0
 
-# Default Apache-2.0 base GGUF URL (replace with your fine-tuned Hugging Face GGUF URL once Phase B completes!)
+# Official fine-tuned WALCOM-Core 3B GGUF hosted on Hugging Face (Option-A customer auto-download)
 DEFAULT_CORE_GGUF_URL = (
-    "https://huggingface.co/Qwen/Qwen2.5-3B-Instruct-GGUF/resolve/main/qwen2.5-3b-instruct-q4_k_m.gguf"
+    "https://huggingface.co/engten/walcom-core-3b-gguf/resolve/main/walcom-core-3b-q4_k_m.gguf"
 )
 DEFAULT_CORE_FILENAME = "walcom-core-3b-q4_k_m.gguf"
 

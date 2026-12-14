@@ -297,6 +297,8 @@ class OfflineEngine:
             return
 
         self._refresh_listening_status()
+        if self.settings.engine_mode == "walcom_core":
+            threading.Thread(target=self._prewarm_native_brain, name="walcom-core-warm", daemon=True).start()
 
         while not self._stop_flag.is_set():
             # Auto-sleep check after idle timeout when wake word is enabled
@@ -360,6 +362,21 @@ class OfflineEngine:
             self._process_command(user_text, lang)
             self._last_activity = time.monotonic()
             self._refresh_listening_status()
+
+    def _prewarm_native_brain(self) -> None:
+        """Auto-download (first run) & warm up WALCOM-Core C++ brain in RAM right on launch."""
+        if self._stop_flag.is_set():
+            return
+        try:
+            NATIVE_BRAIN.ensure_started(
+                model_url=self.settings.native_model_url,
+                custom_path=self.settings.native_model_path,
+                on_progress=lambda st: self.cb.on_status("connecting", st),
+            )
+            if not self._stop_flag.is_set():
+                self._refresh_listening_status()
+        except Exception as e:
+            log.warning("WALCOM-Core startup prewarm deferred: %s", e)
 
     def _run_native_brain_turn(self, user_text: str) -> str:
         base_url, model_id = NATIVE_BRAIN.ensure_started(

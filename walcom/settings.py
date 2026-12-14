@@ -38,7 +38,7 @@ class Settings:
     assistant_name: str = "WALCOM"
     voice: str = "Puck"
     model: str = DEFAULT_MODEL
-    engine_mode: str = "hybrid"
+    engine_mode: str = "walcom_core"
     ollama_url: str = "http://127.0.0.1:11434/v1"
     ollama_model: str = "qwen2.5:3b"
     whisper_model: str = "base"

@@ -17,8 +17,8 @@ audit.jsonl
 *.log
 /data/
 !model_factory/data/
-.local_/data/
-!model_factory/data/
+.local_data/
+model_factory/*.zip
 walcom/_embedded_key.py
 
 # Build / installer artifacts
